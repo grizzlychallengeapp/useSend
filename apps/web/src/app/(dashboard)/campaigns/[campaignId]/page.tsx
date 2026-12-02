@@ -45,7 +45,7 @@ export default function CampaignDetailsPage({
         }
         return false;
       },
-    },
+    }
   );
 
   const { data: latestEmails, isLoading: latestEmailsLoading } =
@@ -53,7 +53,7 @@ export default function CampaignDetailsPage({
       { campaignId: campaignId },
       {
         refetchInterval: 5000,
-      },
+      }
     );
 
   if (isLoading) {

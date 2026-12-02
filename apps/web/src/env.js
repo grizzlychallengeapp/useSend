@@ -62,10 +62,7 @@ export const env = createEnv({
     /** Bearer token for the internal admin API (/api/admin). The API is off when unset. */
     ADMIN_API_TOKEN: z.string().min(32).optional(),
     REDIS_URL: z.string(),
-    REDIS_TLS_CA: z
-      .string()
-      .regex(/^[A-Za-z0-9+/]{100,4000}={0,2}$/)
-      .optional(),
+    REDIS_TLS_CA: z.string().regex(/^[A-Za-z0-9+/]{100,4000}={0,2}$/).optional(),
     REDIS_KEY_PREFIX: z.string().default(""),
     S3_COMPATIBLE_ACCESS_KEY: z.string().optional(),
     S3_COMPATIBLE_SECRET_KEY: z.string().optional(),
@@ -88,9 +85,9 @@ export const env = createEnv({
       .default(process.env.NEXT_PUBLIC_IS_CLOUD === "true" ? "false" : "true")
       .transform((str) => str === "true"),
     EMAIL_CLEANUP_DAYS: z
-      .string()
-      .optional()
-      .transform((str) => (str ? parseInt(str, 10) : undefined)),
+        .string()
+        .optional()
+        .transform((str) => (str ? parseInt(str, 10) : undefined)),
     RETAIN_SENT_ATTACHMENTS: z
       .enum(["true", "false"])
       .default("false")
@@ -128,10 +125,8 @@ export const env = createEnv({
     NEXTAUTH_URL: process.env.NEXTAUTH_URL,
     GITHUB_ID: process.env.GITHUB_ID,
     GITHUB_SECRET: process.env.GITHUB_SECRET,
-    AWS_ACCESS_KEY_ID:
-      process.env.AWS_ACCESS_KEY_ID || process.env.AWS_ACCESS_KEY,
-    AWS_SECRET_ACCESS_KEY:
-      process.env.AWS_SECRET_ACCESS_KEY || process.env.AWS_SECRET_KEY,
+    AWS_ACCESS_KEY_ID: process.env.AWS_ACCESS_KEY_ID || process.env.AWS_ACCESS_KEY,
+    AWS_SECRET_ACCESS_KEY: process.env.AWS_SECRET_ACCESS_KEY || process.env.AWS_SECRET_KEY,
     USESEND_API_KEY: process.env.USESEND_API_KEY,
     UNSEND_API_KEY: process.env.UNSEND_API_KEY,
     GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
@@ -167,13 +162,13 @@ export const env = createEnv({
     SMTP_HOST: process.env.SMTP_HOST,
     SMTP_USER: process.env.SMTP_USER,
     CONTACT_BOOK_ID: process.env.CONTACT_BOOK_ID,
-    WEBHOOK_ALLOW_PRIVATE_URLS: process.env.WEBHOOK_ALLOW_PRIVATE_URLS,
+    WEBHOOK_ALLOW_PRIVATE_URLS:
+      process.env.WEBHOOK_ALLOW_PRIVATE_URLS,
     EMAIL_CLEANUP_DAYS: process.env.EMAIL_CLEANUP_DAYS,
     // eslint-disable-next-line turbo/no-undeclared-env-vars -- Injected at runtime.
     RETAIN_SENT_ATTACHMENTS: process.env.RETAIN_SENT_ATTACHMENTS,
     // eslint-disable-next-line turbo/no-undeclared-env-vars -- Injected at runtime.
-    SELF_HOSTED_MAIL_BOOTSTRAP:
-      process.env.SELF_HOSTED_MAIL_BOOTSTRAP || undefined,
+    SELF_HOSTED_MAIL_BOOTSTRAP: process.env.SELF_HOSTED_MAIL_BOOTSTRAP || undefined,
     // eslint-disable-next-line turbo/no-undeclared-env-vars -- Injected at runtime.
     USESEND_TRUSTED_DASHBOARD: process.env.USESEND_TRUSTED_DASHBOARD,
   },
