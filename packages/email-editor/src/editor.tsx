@@ -1,14 +1,20 @@
 "use client";
 
-import {
-  BubbleMenu,
-  EditorContent,
-  EditorProvider,
-  FloatingMenu,
-  useEditor,
-} from "@tiptap/react";
+import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import React, { useRef } from "react";
+import Underline from "@tiptap/extension-underline";
+import Link from "@tiptap/extension-link";
+import Placeholder from "@tiptap/extension-placeholder";
+import {
+  Bold,
+  Italic,
+  List,
+  ListOrdered,
+  Strikethrough,
+  Underline as UnderlineIcon,
+} from "lucide-react";
+import React, { useEffect, useRef } from "react";
+import { Button } from "@usesend/ui/src/button";
 import { TextMenu } from "./menus/TextMenu";
 import { cn } from "@usesend/ui/lib/utils";
 
@@ -70,7 +76,37 @@ export type EditorProps = {
   variables?: Array<string>;
   uploadImage?: UploadFn;
   variableSuggestionsHelperText?: string;
+  compact?: { label: string; placeholder: string; readOnly?: boolean };
 };
+
+const compactFormatting = [
+  { label: "Bold", icon: Bold, mark: "bold", toggle: "toggleBold" },
+  { label: "Italic", icon: Italic, mark: "italic", toggle: "toggleItalic" },
+  {
+    label: "Underline",
+    icon: UnderlineIcon,
+    mark: "underline",
+    toggle: "toggleUnderline",
+  },
+  {
+    label: "Strikethrough",
+    icon: Strikethrough,
+    mark: "strike",
+    toggle: "toggleStrike",
+  },
+  {
+    label: "Bulleted list",
+    icon: List,
+    mark: "bulletList",
+    toggle: "toggleBulletList",
+  },
+  {
+    label: "Numbered list",
+    icon: ListOrdered,
+    mark: "orderedList",
+    toggle: "toggleOrderedList",
+  },
+] as const;
 
 export const Editor: React.FC<EditorProps> = ({
   onUpdate,
@@ -78,13 +114,23 @@ export const Editor: React.FC<EditorProps> = ({
   variables,
   uploadImage,
   variableSuggestionsHelperText,
+  compact,
 }) => {
   const menuContainerRef = useRef(null);
 
   const editor = useEditor({
+    immediatelyRender: false,
     editorProps: {
       attributes: {
-        class: cn("unsend-prose w-full"),
+        class: cn(
+          "unsend-prose w-full",
+          compact && "min-h-32 break-words p-3 leading-relaxed",
+        ),
+        ...(compact && {
+          role: "textbox",
+          "aria-label": compact.label,
+          "aria-multiline": "true",
+        }),
       },
       handleDOMEvents: {
         keydown: (_view, event) => {
@@ -98,16 +144,60 @@ export const Editor: React.FC<EditorProps> = ({
         },
       },
     },
-    extensions: extensions({
-      variables,
-      uploadImage,
-      variableSuggestionsHelperText,
-    }),
+    extensions: compact
+      ? [
+          StarterKit.configure({
+            blockquote: false,
+            codeBlock: false,
+            heading: false,
+            horizontalRule: false,
+          }),
+          Underline,
+          Link.configure({ openOnClick: false, defaultProtocol: "https" }),
+          Placeholder.configure({ placeholder: compact.placeholder }),
+        ]
+      : extensions({ variables, uploadImage, variableSuggestionsHelperText }),
     onUpdate: ({ editor }) => {
       onUpdate?.(editor);
     },
     content: initialContent,
   });
+
+  const readOnly = compact?.readOnly ?? false;
+  useEffect(() => {
+    editor?.setEditable(!readOnly, false);
+  }, [editor, readOnly]);
+
+  if (compact) {
+    return (
+      <div className="unsend-editor overflow-hidden rounded-md border bg-background text-foreground focus-within:border-ring">
+        <div
+          aria-label="Formatting"
+          role="group"
+          className="flex flex-wrap gap-0.5 border-b bg-muted/40 p-1.5"
+        >
+          {compactFormatting.map(({ label, icon: Icon, mark, toggle }) => (
+            <Button
+              key={mark}
+              type="button"
+              variant={editor?.isActive(mark) ? "secondary" : "ghost"}
+              size="sm"
+              className="w-8 px-0"
+              aria-label={label}
+              aria-pressed={editor?.isActive(mark) ?? false}
+              title={label}
+              disabled={!editor || readOnly}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => editor?.chain().focus()[toggle]().run()}
+            >
+              <Icon className="size-4" aria-hidden="true" />
+            </Button>
+          ))}
+        </div>
+        <EditorContent editor={editor} />
+      </div>
+    );
+  }
 
   return (
     <div

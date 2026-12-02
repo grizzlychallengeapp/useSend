@@ -262,6 +262,9 @@ importers:
       lucide-react:
         specifier: ^0.503.0
         version: 0.503.0(react@19.1.10)
+      mailparser:
+        specifier: 3.14.3
+        version: 3.14.3
       mime-types:
         specifier: ^3.0.1
         version: 3.0.2
@@ -347,6 +350,9 @@ importers:
       '@types/html-to-text':
         specifier: ^9.0.4
         version: 9.0.4
+      '@types/mailparser':
+        specifier: 3.4.6
+        version: 3.4.6
       '@types/mime-types':
         specifier: ^2.1.4
         version: 2.1.4
