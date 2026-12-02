@@ -7,7 +7,6 @@ import {
   MessageSquare,
   Globe,
   LayoutTemplate,
-  Inbox,
   Mail,
   Server,
   Volume2,
@@ -66,11 +65,6 @@ const generalItems = [
     title: "Emails",
     url: "/emails",
     icon: Mail,
-  },
-  {
-    title: "Inbox",
-    url: "/inbox",
-    icon: Inbox,
   },
   {
     title: "Templates",
