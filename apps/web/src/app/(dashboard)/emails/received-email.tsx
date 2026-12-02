@@ -55,7 +55,7 @@ export function ReceivedEmail({ id }: { id: string }) {
           </div>
           {reply.isSuccess && (
             <p role="status" className="text-sm font-medium">
-              Reply queued. You can track it in Emails.
+              Reply queued. You can track it in Sent.
             </p>
           )}
           {message.data.replyTo ? (

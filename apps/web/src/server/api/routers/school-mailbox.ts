@@ -19,15 +19,9 @@ const draft = z.object({
 });
 
 type Mailbox = { teamId: number; recipient: string; domainId: number };
-type MailRow = { id: string; date: Date } & (
-  | { direction: "received"; header: Uint8Array }
-  | {
-      direction: "outgoing";
-      to: string[];
-      subject: string;
-      status: EmailStatus;
-    }
-);
+type MailRow = { id: string; date: Date };
+type InboxRow = MailRow & { header: Uint8Array };
+type SentRow = MailRow & { to: string[]; subject: string; status: EmailStatus };
 
 const schoolMailbox = teamProcedure.use(async ({ ctx, next }) => {
   if (!ctx.session.schoolDashboardOrigin) {
@@ -96,56 +90,63 @@ function queueSchoolMessage(
 
 export const schoolMailboxRouter = createTRPCRouter({
   list: schoolMailbox
-    .input(z.object({ page: z.number().int().min(1).max(1000) }))
+    .input(
+      z.object({
+        folder: z.enum(["inbox", "sent"]),
+        page: z.number().int().min(1).max(1000),
+      }),
+    )
     .query(async ({ ctx: { mailbox }, input }) => {
-      const addressSuffix = "<" + mailbox.recipient + ">";
-      const messages = await db.$queryRaw<MailRow[]>`
-        WITH page AS (
-          SELECT id, "createdAt" AS date, 'outgoing' AS direction, subject,
-            "to", "latestStatus" AS status
-          FROM "Email"
-          WHERE "teamId" = ${mailbox.teamId} AND "domainId" = ${mailbox.domainId}
-            AND (lower("from") = ${mailbox.recipient}
-              OR right(lower("from"), length(${addressSuffix}::text)) = ${addressSuffix})
-          UNION ALL
-          SELECT "sesMessageId", "receivedAt", 'received', NULL, NULL, NULL
+      const offset = (input.page - 1) * pageSize;
+      if (input.folder === "inbox") {
+        const messages = await db.$queryRaw<InboxRow[]>`
+          SELECT "sesMessageId" AS id, "receivedAt" AS date,
+            substring(mime from 1 for 8192) AS header
           FROM "InboundMail"
           WHERE "teamId" = ${mailbox.teamId} AND "domainId" = ${mailbox.domainId}
             AND recipient = ${mailbox.recipient}
-          ORDER BY date DESC, direction, id
-          LIMIT ${pageSize + 1} OFFSET ${(input.page - 1) * pageSize}
-        )
-        SELECT page.*, substring(inbound.mime from 1 for 8192) AS header
-        FROM page
-        LEFT JOIN "InboundMail" inbound ON page.direction = 'received'
-          AND inbound."teamId" = ${mailbox.teamId}
-          AND inbound."domainId" = ${mailbox.domainId}
-          AND inbound."sesMessageId" = page.id
-        ORDER BY page.date DESC, page.direction, page.id
+          ORDER BY "receivedAt" DESC, "sesMessageId"
+          LIMIT ${pageSize + 1} OFFSET ${offset}
+        `;
+        return {
+          sender: mailbox.recipient,
+          hasNext: messages.length > pageSize,
+          messages: await Promise.all(
+            messages.slice(0, pageSize).map(async ({ id, date, header }) => {
+              const { from, fromName, subject } = await readInboundMessage(
+                header,
+                true,
+              );
+              return {
+                id,
+                date,
+                direction: "received" as const,
+                from,
+                fromName,
+                subject,
+              };
+            }),
+          ),
+        };
+      }
+
+      const addressSuffix = "<" + mailbox.recipient + ">";
+      const messages = await db.$queryRaw<SentRow[]>`
+        SELECT id, "createdAt" AS date, subject, "to", "latestStatus" AS status
+        FROM "Email"
+        WHERE "teamId" = ${mailbox.teamId} AND "domainId" = ${mailbox.domainId}
+          AND (lower("from") = ${mailbox.recipient}
+            OR right(lower("from"), length(${addressSuffix}::text)) = ${addressSuffix})
+        ORDER BY "createdAt" DESC, id
+        LIMIT ${pageSize + 1} OFFSET ${offset}
       `;
       return {
         sender: mailbox.recipient,
         hasNext: messages.length > pageSize,
-        messages: await Promise.all(
-          messages.slice(0, pageSize).map(async (message) => {
-            const { id, date, direction } = message;
-            if (direction === "outgoing") {
-              return {
-                id,
-                date,
-                direction,
-                subject: message.subject,
-                to: message.to,
-                status: message.status,
-              };
-            }
-            const { from, fromName, subject } = await readInboundMessage(
-              message.header,
-              true,
-            );
-            return { id, date, direction, from, fromName, subject };
-          }),
-        ),
+        messages: messages.slice(0, pageSize).map((message) => ({
+          ...message,
+          direction: "outgoing" as const,
+        })),
       };
     }),
   message: schoolMailbox.input(messageId).query(async ({ ctx, input }) => {
