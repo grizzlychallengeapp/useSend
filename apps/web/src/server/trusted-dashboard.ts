@@ -56,7 +56,7 @@ export async function trustedDashboardSession(
 
   const domain = await db.domain.findUnique({
     where: { name: settings.sender.split("@")[1], externalSesIdentity: true },
-    select: { teamId: true },
+    select: { teamId: true, team: { select: { name: true } } },
   });
   if (!domain) return null;
 
@@ -95,9 +95,19 @@ export async function trustedDashboardSession(
   )
     return null;
 
+  const encodedName = headers.get("x-usesend-dashboard-name");
+  const suppliedName =
+    encodedName && /^[A-Za-z0-9_-]{1,640}$/.test(encodedName)
+      ? Buffer.from(encodedName, "base64url").toString("utf8").trim()
+      : "";
   return {
     expires: new Date(assertion.expires * 1000).toISOString(),
     schoolDashboardOrigin: assertion.school,
+    schoolDashboardName:
+      suppliedName ||
+      domain.team.name
+        .replace(/(?:^|-)([a-z])/g, (_, char) => " " + char.toUpperCase())
+        .trim(),
     user: {
       id: user.id,
       name: "School staff",

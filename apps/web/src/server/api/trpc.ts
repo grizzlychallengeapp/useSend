@@ -116,9 +116,18 @@ export const authedProcedure = t.procedure.use(({ ctx, next }) => {
  *
  * @see https://trpc.io/docs/procedures
  */
-export const protectedProcedure = authedProcedure.use(({ ctx, next }) => {
+export const protectedProcedure = authedProcedure.use(({ ctx, next, path }) => {
   if (ctx.session.user.isWaitlisted) {
     throw new TRPCError({ code: "UNAUTHORIZED" });
+  }
+
+  if (
+    ctx.session.schoolDashboardOrigin &&
+    (path.startsWith("webhook.") ||
+      (path.startsWith("team.") && path !== "team.getTeams") ||
+      (path.startsWith("apiKey.") && path !== "apiKey.getApiKeys"))
+  ) {
+    throw new TRPCError({ code: "FORBIDDEN" });
   }
 
   return next();

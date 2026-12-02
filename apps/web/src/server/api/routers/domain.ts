@@ -94,7 +94,10 @@ export const domainRouter = createTRPCRouter({
       });
     }),
 
-  deleteDomain: domainProcedure.mutation(async ({ input }) => {
+  deleteDomain: domainProcedure.mutation(async ({ ctx, input }) => {
+    if (ctx.session.schoolDashboardOrigin) {
+      throw new TRPCError({ code: "FORBIDDEN" });
+    }
     await deleteDomain(input.id);
     return { success: true };
   }),
