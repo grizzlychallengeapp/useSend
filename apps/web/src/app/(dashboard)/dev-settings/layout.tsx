@@ -1,6 +1,8 @@
 "use client";
 
 import { H1 } from "@usesend/ui";
+import { useSession } from "next-auth/react";
+import { notFound } from "next/navigation";
 import { SettingsNavButton } from "./settings-nav-button";
 
 export const dynamic = "force-static";
@@ -10,6 +12,8 @@ export default function ApiKeysPage({
 }: {
   children: React.ReactNode;
 }) {
+  const { data: session } = useSession();
+  if (session?.schoolDashboardOrigin) notFound();
   return (
     <div>
       <H1>Developer Settings</H1>

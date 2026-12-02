@@ -3,6 +3,8 @@
 import { useTeam } from "~/providers/team-context";
 import { SettingsNavButton } from "../dev-settings/settings-nav-button";
 import { isCloud } from "~/utils/common";
+import { useSession } from "next-auth/react";
+import { notFound } from "next/navigation";
 
 export const dynamic = "force-static";
 
@@ -12,6 +14,8 @@ export default function ApiKeysPage({
   children: React.ReactNode;
 }) {
   const { currentIsAdmin } = useTeam();
+  const { data: session } = useSession();
+  if (session?.schoolDashboardOrigin) notFound();
 
   return (
     <div>

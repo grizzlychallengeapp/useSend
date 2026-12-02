@@ -125,6 +125,7 @@ const settingsItems = [
 export function AppSidebar() {
   const { data: session } = useSession();
   const showFeedback = isCloud();
+  const managed = Boolean(session?.schoolDashboardOrigin);
 
   const pathname = usePathname();
 
@@ -133,10 +134,15 @@ export function AppSidebar() {
       <SidebarHeader>
         <SidebarGroupLabel>
           <div className="flex items-center gap-2">
-            <span className="text-lg font-semibold text-foreground font-mono">
-              useSend
+            <span
+              className="truncate text-lg font-semibold text-foreground font-mono"
+              title={session?.schoolDashboardName}
+            >
+              {managed
+                ? session?.schoolDashboardName || "School email"
+                : "useSend"}
             </span>
-            <Badge variant="outline">Beta</Badge>
+            {!managed && <Badge variant="outline">Beta</Badge>}
           </div>
         </SidebarGroupLabel>
       </SidebarHeader>
@@ -194,36 +200,42 @@ export function AppSidebar() {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        <SidebarGroup>
-          <SidebarGroupLabel>
-            <span>Settings</span>
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {settingsItems.map((item) => {
-                const isActive = pathname?.startsWith(item.url);
+        {!managed && (
+          <SidebarGroup>
+            <SidebarGroupLabel>
+              <span>Settings</span>
+            </SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {settingsItems.map((item) => {
+                  const isActive = pathname?.startsWith(item.url);
 
-                if (item.isAdmin && !session?.user.isAdmin) {
-                  return null;
-                }
-                return (
-                  <SidebarMenuItem key={item.title}>
-                    <SidebarMenuButton
-                      asChild
-                      tooltip={item.title}
-                      isActive={isActive}
-                    >
-                      <Link href={item.url}>
-                        <item.icon />
-                        <span>{item.title}</span>
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                );
-              })}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+                  if (
+                    "isAdmin" in item &&
+                    item.isAdmin &&
+                    !session?.user.isAdmin
+                  ) {
+                    return null;
+                  }
+                  return (
+                    <SidebarMenuItem key={item.title}>
+                      <SidebarMenuButton
+                        asChild
+                        tooltip={item.title}
+                        isActive={isActive}
+                      >
+                        <Link href={item.url}>
+                          <item.icon />
+                          <span>{item.title}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
       </SidebarContent>
       <SidebarFooter>
         <SidebarGroupContent>
@@ -240,18 +252,21 @@ export function AppSidebar() {
                 />
               </SidebarMenuItem>
             ) : null}
-            <SidebarMenuItem>
-              <SidebarMenuButton asChild tooltip="Docs">
-                <Link href="https://docs.usesend.com" target="_blank">
-                  <BookOpenText />
-                  <span>Docs</span>
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
+            {!managed && (
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild tooltip="Docs">
+                  <Link href="https://docs.usesend.com" target="_blank">
+                    <BookOpenText />
+                    <span>Docs</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )}
           </SidebarMenu>
         </SidebarGroupContent>
         {isSelfHosted() && <VersionInfo />}
         <NavUser
+          managed={managed}
           user={{
             name:
               session?.user.name ||
@@ -268,12 +283,14 @@ export function AppSidebar() {
 
 export function NavUser({
   user,
+  managed,
 }: {
   user: {
     name?: string | null;
     email?: string | null;
     avatar?: string | null;
   };
+  managed: boolean;
 }) {
   const { isMobile } = useSidebar();
 
@@ -338,18 +355,22 @@ export function NavUser({
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem asChild>
-                <Link href="/settings/team">
-                  <UsersIcon />
-                  Team
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/settings">
-                  <GaugeIcon />
-                  Usage
-                </Link>
-              </DropdownMenuItem>
+              {!managed && (
+                <>
+                  <DropdownMenuItem asChild>
+                    <Link href="/settings/team">
+                      <UsersIcon />
+                      Team
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link href="/settings">
+                      <GaugeIcon />
+                      Usage
+                    </Link>
+                  </DropdownMenuItem>
+                </>
+              )}
               <div className="px-2 py-0.5">
                 <ThemeSwitcher />
               </div>

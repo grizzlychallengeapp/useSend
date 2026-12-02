@@ -27,6 +27,7 @@ import SendTestMail from "./send-test-mail";
 import { Button } from "@usesend/ui/src/button";
 import Link from "next/link";
 import { toast } from "@usesend/ui/src/toaster";
+import { useSession } from "next-auth/react";
 import type { inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "~/server/api/root";
 
@@ -39,6 +40,8 @@ export default function DomainItemPage({
   params: Promise<{ domainId: string }>;
 }) {
   const { domainId } = use(params);
+  const { data: session } = useSession();
+  const managed = Boolean(session?.schoolDashboardOrigin);
 
   const domainQuery = api.domain.getDomain.useQuery(
     {
@@ -114,63 +117,68 @@ export default function DomainItemPage({
             </div>
           </div>
 
-          <div className=" border rounded-lg p-4 shadow">
-            <p className="font-semibold text-xl">DNS records</p>
-            {domainQuery.data?.externalSesIdentity ? (
-              <p className="mt-2 text-sm text-muted-foreground">
-                This identity uses the DNS and signing settings already configured in Amazon SES.
-              </p>
-            ) : (
-              <Table className="mt-2">
-                <TableHeader className="">
-                  <TableRow className="">
-                    <TableHead className="rounded-tl-xl">Type</TableHead>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Content</TableHead>
-                    <TableHead className="">TTL</TableHead>
-                    <TableHead className="">Priority</TableHead>
-                    <TableHead className="rounded-tr-xl">Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(domainQuery.data?.dnsRecords ?? []).map((record) => {
-                    const key = `${record.type}-${record.name}`;
-                    const valueClassName = record.name.includes("_domainkey")
-                      ? "w-[200px] overflow-hidden text-ellipsis"
-                      : "w-[200px] overflow-hidden text-ellipsis text-nowrap";
+          {!managed && (
+            <div className=" border rounded-lg p-4 shadow">
+              <p className="font-semibold text-xl">DNS records</p>
+              {domainQuery.data?.externalSesIdentity ? (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  This identity uses the DNS and signing settings already
+                  configured in Amazon SES.
+                </p>
+              ) : (
+                <Table className="mt-2">
+                  <TableHeader className="">
+                    <TableRow className="">
+                      <TableHead className="rounded-tl-xl">Type</TableHead>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Content</TableHead>
+                      <TableHead className="">TTL</TableHead>
+                      <TableHead className="">Priority</TableHead>
+                      <TableHead className="rounded-tr-xl">Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(domainQuery.data?.dnsRecords ?? []).map((record) => {
+                      const key = `${record.type}-${record.name}`;
+                      const valueClassName = record.name.includes("_domainkey")
+                        ? "w-[200px] overflow-hidden text-ellipsis"
+                        : "w-[200px] overflow-hidden text-ellipsis text-nowrap";
 
-                    return (
-                      <TableRow key={key}>
-                        <TableCell className="">{record.type}</TableCell>
-                        <TableCell>
-                          <div className="flex gap-2 items-center">
-                            {record.recommended ? (
-                              <span className="text-sm text-muted-foreground">
-                                (recommended)
-                              </span>
-                            ) : null}
-                            <TextWithCopyButton value={record.name} />
-                          </div>
-                        </TableCell>
-                        <TableCell className="">
-                          <TextWithCopyButton
-                            value={record.value}
-                            className={valueClassName}
-                          />
-                        </TableCell>
-                        <TableCell className="">{record.ttl}</TableCell>
-                        <TableCell className="">{record.priority ?? ""}</TableCell>
-                        <TableCell className="">
-                          <DnsVerificationStatus status={record.status} />
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            )}
-          </div>
-          {domainQuery.data ? (
+                      return (
+                        <TableRow key={key}>
+                          <TableCell className="">{record.type}</TableCell>
+                          <TableCell>
+                            <div className="flex gap-2 items-center">
+                              {record.recommended ? (
+                                <span className="text-sm text-muted-foreground">
+                                  (recommended)
+                                </span>
+                              ) : null}
+                              <TextWithCopyButton value={record.name} />
+                            </div>
+                          </TableCell>
+                          <TableCell className="">
+                            <TextWithCopyButton
+                              value={record.value}
+                              className={valueClassName}
+                            />
+                          </TableCell>
+                          <TableCell className="">{record.ttl}</TableCell>
+                          <TableCell className="">
+                            {record.priority ?? ""}
+                          </TableCell>
+                          <TableCell className="">
+                            <DnsVerificationStatus status={record.status} />
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              )}
+            </div>
+          )}
+          {!managed && domainQuery.data ? (
             <DomainSettings domain={domainQuery.data} />
           ) : null}
         </div>
@@ -254,7 +262,9 @@ const DomainSettings: React.FC<{ domain: DomainResponse }> = ({ domain }) => {
   );
 };
 
-const DnsVerificationStatus: React.FC<{ status: DomainStatus }> = ({ status }) => {
+const DnsVerificationStatus: React.FC<{ status: DomainStatus }> = ({
+  status,
+}) => {
   let badgeColor = "bg-gray/10 text-gray border-gray/10"; // Default color
   switch (status) {
     case DomainStatus.SUCCESS:

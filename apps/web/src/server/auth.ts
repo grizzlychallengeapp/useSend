@@ -104,6 +104,7 @@ declare module "next-auth" {
   // eslint-disable-next-line no-unused-vars
   interface Session extends DefaultSession {
     schoolDashboardOrigin?: string;
+    schoolDashboardName?: string;
     user: {
       id: number;
       isBetaUser: boolean;

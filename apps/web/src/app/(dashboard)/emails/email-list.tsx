@@ -277,6 +277,19 @@ export default function EmailsList() {
                   />
                 </TableCell>
               </TableRow>
+            ) : emailsQuery.isError ? (
+              <TableRow className="h-32">
+                <TableCell colSpan={4} className="text-center py-4">
+                  <div role="alert">Couldn’t load sent emails.</div>
+                  <Button
+                    className="mt-2"
+                    variant="outline"
+                    onClick={() => void emailsQuery.refetch()}
+                  >
+                    Retry
+                  </Button>
+                </TableCell>
+              </TableRow>
             ) : emailsQuery.data?.emails.length ? (
               emailsQuery.data?.emails.map((email) => (
                 <TableRow
@@ -328,7 +341,7 @@ export default function EmailsList() {
             ) : (
               <TableRow className="h-32">
                 <TableCell colSpan={4} className="text-center py-4">
-                  No emails found
+                  No sent emails found
                 </TableCell>
               </TableRow>
             )}
