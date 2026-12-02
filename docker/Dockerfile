@@ -22,7 +22,7 @@ RUN pnpm add -g turbo@^2.11.10
 
 # Generate a partial monorepo with a pruned lockfile for a target workspace.
 # Assuming "web" is the name entered in the project's package.json: { name: "web" }
-RUN pnpm turbo prune web --docker
+RUN pnpm turbo prune web @usesend/prisma-migrate --docker
 
 # Add lockfile and package.json's of isolated subworkspace
 FROM base AS installer
@@ -49,6 +49,7 @@ ENV NEXT_PUBLIC_GIT_SHA=$GIT_SHA
 COPY --from=builder /app/out/full/ .
 
 RUN pnpm turbo run build --filter=web...
+RUN pnpm --filter @usesend/prisma-migrate --prod deploy --legacy /app/prisma-migrate
 
 FROM base AS runner
 WORKDIR /app
@@ -64,15 +65,15 @@ COPY --from=installer  /app/apps/web/.next/standalone ./
 COPY --from=installer  /app/apps/web/.next/static ./apps/web/.next/static
 COPY --from=installer  /app/apps/web/public ./apps/web/public
 
-# Copy prisma files
+# Copy the migration schema and its isolated, lockfile-backed CLI.
 COPY --from=installer  /app/apps/web/prisma/schema.prisma ./apps/web/prisma/schema.prisma
 COPY --from=installer  /app/apps/web/prisma/migrations ./apps/web/prisma/migrations
-COPY --from=installer  /app/apps/web/node_modules/prisma ./node_modules/prisma
-COPY --from=installer  /app/apps/web/node_modules/@prisma ./node_modules/@prisma
+COPY --from=installer  /app/prisma-migrate/node_modules ./prisma-migrate/node_modules
 
-# Symlink the prisma binary
-RUN mkdir node_modules/.bin
-RUN ln -s /app/node_modules/prisma/build/index.js ./node_modules/.bin/prisma
+RUN mkdir -p node_modules/.bin \
+    && ln -s /app/prisma-migrate/node_modules/prisma ./node_modules/prisma \
+    && ln -s /app/node_modules/prisma/build/index.js ./node_modules/.bin/prisma \
+    && node node_modules/prisma/build/index.js --version
 
 # set this so it throws error where starting server
 ENV SKIP_ENV_VALIDATION="false"
