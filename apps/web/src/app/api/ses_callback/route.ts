@@ -7,6 +7,7 @@ import {
 } from "~/server/aws/sns-message-validator";
 import { SesHookParser } from "~/server/service/ses-hook-parser";
 import { SesSettingsService } from "~/server/service/ses-settings-service";
+import { receiveSelfHostedMail } from "~/server/service/self-hosted-inbound-mail";
 import { SnsNotificationMessage } from "~/types/aws-types";
 
 export const dynamic = "force-dynamic";
@@ -38,6 +39,12 @@ export async function POST(req: Request) {
 
   try {
     message = JSON.parse(data.Message || "{}");
+    if (message?.notificationType === "Received") {
+      if (!(await verifySnsMessageSignature(data)))
+        return Response.json({ data: "Event is not valid" }, { status: 401 });
+      await receiveSelfHostedMail(message, data.TopicArn);
+      return Response.json({ data: "Success" });
+    }
     const status = await SesHookParser.queue({
       event: message,
       messageId: data.MessageId,
@@ -48,6 +55,11 @@ export async function POST(req: Request) {
 
     return Response.json({ data: "Success" });
   } catch (e) {
+    if (message?.notificationType === "Received")
+      return Response.json(
+        { data: "Inbound temporarily unavailable" },
+        { status: 503 },
+      );
     console.error(e);
     return Response.json({ data: "Error is parsing hook" });
   }

@@ -22,7 +22,26 @@ const settings = z.strictObject({
     .url()
     .refine((value) => URL.parse(value)?.protocol === "https:"),
   sendingRate: z.number().int().min(1).max(50).default(1),
+  inbound: z
+    .strictObject({
+      bucket: z.string().regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/),
+      prefix: z.string().regex(/^(?:[A-Za-z0-9_-]{1,64}\/){1,3}$/),
+    })
+    .optional(),
 });
+
+export function readSelfHostedMailSettings(
+  raw = env.SELF_HOSTED_MAIL_BOOTSTRAP,
+) {
+  if (!raw) return;
+  try {
+    const config = settings.safeParse(JSON.parse(raw));
+    if (config.success) return config.data;
+  } catch {
+    // An invalid secret or document may include private values.
+  }
+  throw new Error("Invalid self-hosted mail bootstrap configuration");
+}
 
 export async function bootstrapSelfHostedMail(
   raw = env.SELF_HOSTED_MAIL_BOOTSTRAP,
@@ -31,15 +50,6 @@ export async function bootstrapSelfHostedMail(
   if (!raw) return;
   if (!isSelfHosted())
     throw new Error("Mail bootstrap is available for self-hosted deployments");
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    throw new Error("Invalid self-hosted mail bootstrap configuration");
-  }
-  const config = settings.safeParse(parsed);
-  if (!config.success)
-    throw new Error("Invalid self-hosted mail bootstrap configuration");
   const {
     teamName,
     sender,
@@ -48,7 +58,7 @@ export async function bootstrapSelfHostedMail(
     eventTopicArn,
     callbackUrl,
     sendingRate,
-  } = config.data;
+  } = readSelfHostedMailSettings(raw)!;
   const domain = sender.split("@")[1];
   const region = env.AWS_DEFAULT_REGION;
   if (!domain || eventTopicArn.split(":")[3] !== region)

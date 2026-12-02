@@ -62,6 +62,7 @@ export const env = createEnv({
     /** Bearer token for the internal admin API (/api/admin). The API is off when unset. */
     ADMIN_API_TOKEN: z.string().min(32).optional(),
     REDIS_URL: z.string(),
+    REDIS_TLS_CA: z.string().regex(/^[A-Za-z0-9+/]{100,4000}={0,2}$/).optional(),
     REDIS_KEY_PREFIX: z.string().default(""),
     S3_COMPATIBLE_ACCESS_KEY: z.string().optional(),
     S3_COMPATIBLE_SECRET_KEY: z.string().optional(),
@@ -140,6 +141,8 @@ export const env = createEnv({
     DISCORD_WEBHOOK_URL: process.env.DISCORD_WEBHOOK_URL,
     ADMIN_API_TOKEN: process.env.ADMIN_API_TOKEN || undefined,
     REDIS_URL: process.env.REDIS_URL,
+    // eslint-disable-next-line turbo/no-undeclared-env-vars -- Injected at runtime.
+    REDIS_TLS_CA: process.env.REDIS_TLS_CA,
     REDIS_KEY_PREFIX: process.env.REDIS_KEY_PREFIX,
     FROM_EMAIL: process.env.FROM_EMAIL,
     S3_COMPATIBLE_ACCESS_KEY: process.env.S3_COMPATIBLE_ACCESS_KEY,

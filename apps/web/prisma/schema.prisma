@@ -20,6 +20,19 @@ model AppSetting {
   value String
 }
 
+model InboundMail {
+  teamId       Int
+  domainId     Int
+  sesMessageId String
+  recipient    String
+  receivedAt   DateTime @default(now())
+  mime         Bytes
+  domain       Domain @relation(fields: [domainId], references: [id], onDelete: Cascade)
+
+  @@id([domainId, sesMessageId])
+  @@index([teamId, domainId, receivedAt])
+}
+
 model SesSetting {
   id                   String   @id @default(cuid())
   region               String   @unique
@@ -212,6 +225,7 @@ enum DomainStatus {
 }
 
 model Domain {
+  inboundMail InboundMail[]
   id            Int          @id @default(autoincrement())
   name          String       @unique
   teamId        Int

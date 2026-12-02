@@ -32,6 +32,7 @@ import emailTimeSeries from "./api/analytics/email-time-series";
 import reputationMetricsData from "./api/analytics/reputation-metrics-data";
 import bulkAddContactsHandle from "./api/contacts/bulk-add-contacts";
 import bulkDeleteContacts from "./api/contacts/bulk-delete-contacts";
+import { inboundMail } from "./api/emails/inbound-mail";
 
 
 export const app = getApp();
@@ -50,6 +51,7 @@ sendEmail(app);
 sendBatch(app);
 updateEmailScheduledAt(app);
 cancelScheduledEmail(app);
+inboundMail(app);
 
 /**Contact related APIs */
 addContact(app);

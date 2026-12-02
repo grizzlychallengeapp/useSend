@@ -25,9 +25,16 @@ export function redisKey(key: string): string {
 
 export const getRedis = () => {
   if (!connection || connection.status === "end") {
-    connection = new IORedis(`${env.REDIS_URL}?family=0`, {
+    const url = new URL(env.REDIS_URL || "redis://127.0.0.1:6379");
+    if (env.REDIS_TLS_CA && url.protocol !== "rediss:")
+      throw new Error("Redis CA requires a TLS connection");
+    if (!url.searchParams.has("family")) url.searchParams.set("family", "0");
+    connection = new IORedis(url.href, {
       maxRetriesPerRequest: null,
       enableReadyCheck: false,
+      ...(env.REDIS_TLS_CA && {
+        tls: { ca: Buffer.from(env.REDIS_TLS_CA, "base64") },
+      }),
     });
   }
   return connection;
