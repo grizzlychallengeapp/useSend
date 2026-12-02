@@ -4,10 +4,20 @@ import { authOptions } from "~/server/auth";
 import { env } from "~/env";
 import { getRedis, redisKey } from "~/server/redis";
 import { logger } from "~/server/logger/log";
+import { trustedDashboardSession } from "~/server/trusted-dashboard";
+import { appPath } from "~/lib/app-path";
 
 const handler = NextAuth(authOptions);
 
-export { handler as GET };
+export async function GET(req: Request, ctx: any) {
+  if (!env.USESEND_TRUSTED_DASHBOARD) return handler(req, ctx);
+  const path = new URL(req.url).pathname;
+  if (path !== "/api/auth/session" && path !== appPath("/api/auth/session"))
+    return new Response(null, { status: 404 });
+  return Response.json((await trustedDashboardSession(req.headers)) ?? {}, {
+    headers: { "cache-control": "private, no-store" },
+  });
+}
 
 function getClientIp(req: Request): string | null {
   const h = req.headers;
@@ -50,6 +60,7 @@ function getClientIp(req: Request): string | null {
 }
 
 export async function POST(req: Request, ctx: any) {
+  if (env.USESEND_TRUSTED_DASHBOARD) return new Response(null, { status: 404 });
   if (env.AUTH_EMAIL_RATE_LIMIT > 0) {
     const url = new URL(req.url);
     if (url.pathname.endsWith("/signin/email")) {
@@ -73,7 +84,7 @@ export async function POST(req: Request, ctx: any) {
                 message: "Too many requests",
               },
             },
-            { status: 429 }
+            { status: 429 },
           );
         }
       } catch (error) {

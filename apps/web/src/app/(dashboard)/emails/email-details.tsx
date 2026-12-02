@@ -178,7 +178,7 @@ const EmailPreview = ({
       <iframe
         className="w-full h-full"
         srcDoc={srcDoc}
-        sandbox="allow-same-origin"
+        sandbox=""
       />
     </div>
   );

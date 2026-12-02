@@ -93,6 +93,10 @@ export const env = createEnv({
       .default("false")
       .transform((value) => value === "true"),
     SELF_HOSTED_MAIL_BOOTSTRAP: z.string().optional(),
+    USESEND_TRUSTED_DASHBOARD: z
+      .enum(["true", "false"])
+      .optional()
+      .transform((value) => value === "true"),
   },
 
   /**
@@ -165,6 +169,8 @@ export const env = createEnv({
     RETAIN_SENT_ATTACHMENTS: process.env.RETAIN_SENT_ATTACHMENTS,
     // eslint-disable-next-line turbo/no-undeclared-env-vars -- Injected at runtime.
     SELF_HOSTED_MAIL_BOOTSTRAP: process.env.SELF_HOSTED_MAIL_BOOTSTRAP || undefined,
+    // eslint-disable-next-line turbo/no-undeclared-env-vars -- Injected at runtime.
+    USESEND_TRUSTED_DASHBOARD: process.env.USESEND_TRUSTED_DASHBOARD,
   },
   /**
    * Run `build` or `dev` with `SKIP_ENV_VALIDATION` to skip env validation. This is especially

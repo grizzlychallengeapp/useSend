@@ -277,7 +277,7 @@ export default function CampaignDetailsPage({
               <iframe
                 className="w-full min-h-[600px]"
                 srcDoc={campaign.html ?? ""}
-                sandbox="allow-same-origin"
+                sandbox=""
                 title="Campaign email preview"
               />
             </div>

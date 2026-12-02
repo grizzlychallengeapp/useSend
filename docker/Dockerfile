@@ -40,10 +40,12 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 # Placed after install to preserve dependency cache when version changes
 ARG APP_VERSION=unknown
 ARG GIT_SHA=unknown
+ARG USESEND_BASE_PATH=
 
 # Set version as environment variables for Next.js build
 ENV NEXT_PUBLIC_APP_VERSION=$APP_VERSION
 ENV NEXT_PUBLIC_GIT_SHA=$GIT_SHA
+ENV NEXT_PUBLIC_USESEND_BASE_PATH=$USESEND_BASE_PATH
 
 # Build the project
 COPY --from=builder /app/out/full/ .
@@ -52,6 +54,8 @@ RUN pnpm turbo run build --filter=web...
 RUN pnpm --filter @usesend/prisma-migrate --prod deploy --legacy /app/prisma-migrate
 
 FROM base AS runner
+ARG USESEND_BASE_PATH=
+ENV NEXT_PUBLIC_USESEND_BASE_PATH=$USESEND_BASE_PATH
 WORKDIR /app
 
 COPY --from=installer /app/apps/web/next.config.js .

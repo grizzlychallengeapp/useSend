@@ -8,6 +8,7 @@ import LoginPage from "~/app/login/login-page";
 import { FullScreenLoading } from "~/components/FullScreenLoading";
 import { Rocket } from "lucide-react";
 import { WaitListForm } from "~/app/wait-list/waitlist-form";
+import { appPath } from "~/lib/app-path";
 
 export type NextAuthProviderProps = {
   session?: Session | null | undefined;
@@ -19,7 +20,7 @@ export const NextAuthProvider = ({
   children,
 }: NextAuthProviderProps) => {
   return (
-    <SessionProvider session={session}>
+    <SessionProvider session={session} basePath={appPath("/api/auth")}>
       <AppAuthProvider>{children}</AppAuthProvider>
     </SessionProvider>
   );
