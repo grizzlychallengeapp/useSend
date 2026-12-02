@@ -87,6 +87,11 @@ export const env = createEnv({
         .string()
         .optional()
         .transform((str) => (str ? parseInt(str, 10) : undefined)),
+    RETAIN_SENT_ATTACHMENTS: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
+    SELF_HOSTED_MAIL_BOOTSTRAP: z.string().optional(),
   },
 
   /**
@@ -153,6 +158,10 @@ export const env = createEnv({
     WEBHOOK_ALLOW_PRIVATE_URLS:
       process.env.WEBHOOK_ALLOW_PRIVATE_URLS,
     EMAIL_CLEANUP_DAYS: process.env.EMAIL_CLEANUP_DAYS,
+    // eslint-disable-next-line turbo/no-undeclared-env-vars -- Injected at runtime.
+    RETAIN_SENT_ATTACHMENTS: process.env.RETAIN_SENT_ATTACHMENTS,
+    // eslint-disable-next-line turbo/no-undeclared-env-vars -- Injected at runtime.
+    SELF_HOSTED_MAIL_BOOTSTRAP: process.env.SELF_HOSTED_MAIL_BOOTSTRAP || undefined,
   },
   /**
    * Run `build` or `dev` with `SKIP_ENV_VALIDATION` to skip env validation. This is especially

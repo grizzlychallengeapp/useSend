@@ -458,10 +458,14 @@ async function executeEmail(job: QueueEmailJob) {
       `[EmailQueueService]: Email sent`
     );
 
-    // Delete attachments and headers after sending the email
     await db.email.update({
       where: { id: email.id },
-      data: { sesEmailId: messageId, text, attachments: null, headers: null },
+      data: {
+        sesEmailId: messageId,
+        text,
+        headers: null,
+        ...(env.RETAIN_SENT_ATTACHMENTS ? {} : { attachments: null }),
+      },
     });
   } catch (error: any) {
     await db.emailEvent.create({
