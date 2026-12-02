@@ -10,11 +10,13 @@ import GitHubProvider from "next-auth/providers/github";
 import EmailProvider from "next-auth/providers/email";
 import GoogleProvider from "next-auth/providers/google";
 import { Provider } from "next-auth/providers/index";
+import { headers } from "next/headers";
 
 import { sendSignUpEmail } from "~/server/mailer";
 import { env } from "~/env";
 import { db } from "~/server/db";
 import { isPlatformAdmin } from "~/server/platform-admin";
+import { trustedDashboardSession } from "~/server/trusted-dashboard";
 
 const GITHUB_OAUTH_ISSUER = "https://github.com/login/oauth";
 
@@ -101,6 +103,7 @@ export async function canRegisterSelfHostedUser(
 declare module "next-auth" {
   // eslint-disable-next-line no-unused-vars
   interface Session extends DefaultSession {
+    schoolDashboardOrigin?: string;
     user: {
       id: number;
       isBetaUser: boolean;
@@ -126,6 +129,7 @@ declare module "next-auth" {
 
 function getProviders() {
   const providers: Provider[] = [];
+  if (env.USESEND_TRUSTED_DASHBOARD) return providers;
 
   if (env.GITHUB_ID && env.GITHUB_SECRET) {
     providers.push(
@@ -289,4 +293,7 @@ export const authOptions: NextAuthOptions = {
  *
  * @see https://next-auth.js.org/configuration/nextjs
  */
-export const getServerAuthSession = () => getServerSession(authOptions);
+export const getServerAuthSession = async () =>
+  env.USESEND_TRUSTED_DASHBOARD
+    ? trustedDashboardSession(await headers())
+    : getServerSession(authOptions);

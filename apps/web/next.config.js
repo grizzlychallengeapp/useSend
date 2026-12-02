@@ -6,6 +6,7 @@ await import("./src/env.js");
 
 /** @type {import("next").NextConfig} */
 const config = {
+  basePath: process.env.NEXT_PUBLIC_USESEND_BASE_PATH || undefined,
   output: process.env.DOCKER_OUTPUT ? "standalone" : undefined,
   serverExternalPackages: ["bullmq"],
   transpilePackages: ["@usesend/ui", "@usesend/email-editor"],

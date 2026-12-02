@@ -11,6 +11,6 @@ export default async function Home() {
   if (session.user.isWaitlisted) {
     redirect("/wait-list");
   } else {
-    redirect("/dashboard");
+    redirect(session.schoolDashboardOrigin ? "/inbox" : "/dashboard");
   }
 }

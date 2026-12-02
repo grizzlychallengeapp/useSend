@@ -45,7 +45,7 @@ export default function CampaignDetailsPage({
         }
         return false;
       },
-    }
+    },
   );
 
   const { data: latestEmails, isLoading: latestEmailsLoading } =
@@ -53,7 +53,7 @@ export default function CampaignDetailsPage({
       { campaignId: campaignId },
       {
         refetchInterval: 5000,
-      }
+      },
     );
 
   if (isLoading) {
@@ -277,7 +277,7 @@ export default function CampaignDetailsPage({
               <iframe
                 className="w-full min-h-[600px]"
                 srcDoc={campaign.html ?? ""}
-                sandbox="allow-same-origin"
+                sandbox=""
                 title="Campaign email preview"
               />
             </div>

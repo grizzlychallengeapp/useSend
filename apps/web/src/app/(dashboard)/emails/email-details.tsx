@@ -175,11 +175,7 @@ const EmailPreview = ({
 
   return (
     <div className="dark:bg-slate-200 h-[350px] overflow-visible rounded border-t">
-      <iframe
-        className="w-full h-full"
-        srcDoc={srcDoc}
-        sandbox="allow-same-origin"
-      />
+      <iframe className="w-full h-full" srcDoc={srcDoc} sandbox="" />
     </div>
   );
 };
@@ -306,10 +302,7 @@ const getErrorMessage = (data: SesBounce) => {
   if (data.bounceType === "Permanent") {
     return BOUNCE_ERROR_MESSAGES[data.bounceType][
       data.bounceSubType as
-        | "General"
-        | "NoEmail"
-        | "Suppressed"
-        | "OnAccountSuppressionList"
+        "General" | "NoEmail" | "Suppressed" | "OnAccountSuppressionList"
     ];
   } else if (data.bounceType === "Transient") {
     return BOUNCE_ERROR_MESSAGES[data.bounceType][

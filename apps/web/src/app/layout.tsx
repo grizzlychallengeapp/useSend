@@ -7,6 +7,7 @@ import { Toaster } from "@usesend/ui/src/toaster";
 
 import { TRPCReactProvider } from "~/trpc/react";
 import { Metadata } from "next";
+import { appPath } from "~/lib/app-path";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -21,7 +22,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "useSend",
   description: "Open source email platform",
-  icons: [{ rel: "icon", url: "/favicon.ico" }],
+  icons: [{ rel: "icon", url: appPath("/favicon.ico") }],
 };
 
 export default async function RootLayout({

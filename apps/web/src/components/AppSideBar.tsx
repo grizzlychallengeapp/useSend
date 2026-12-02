@@ -7,6 +7,7 @@ import {
   MessageSquare,
   Globe,
   LayoutTemplate,
+  Inbox,
   Mail,
   Server,
   Volume2,
@@ -65,6 +66,11 @@ const generalItems = [
     title: "Emails",
     url: "/emails",
     icon: Mail,
+  },
+  {
+    title: "Inbox",
+    url: "/inbox",
+    icon: Inbox,
   },
   {
     title: "Templates",
@@ -355,14 +361,28 @@ export function NavUser({
               </div>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => signOut()}>
-              <LogOutIcon />
-              Log out
-            </DropdownMenuItem>
+            <ManagedSignOut />
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>
     </SidebarMenu>
+  );
+}
+
+function ManagedSignOut() {
+  const { data: session } = useSession();
+  return session?.schoolDashboardOrigin ? (
+    <DropdownMenuItem asChild>
+      <a href={session.schoolDashboardOrigin + "/admin"}>
+        <LogOutIcon />
+        Back to school
+      </a>
+    </DropdownMenuItem>
+  ) : (
+    <DropdownMenuItem onClick={() => signOut()}>
+      <LogOutIcon />
+      Log out
+    </DropdownMenuItem>
   );
 }
 
