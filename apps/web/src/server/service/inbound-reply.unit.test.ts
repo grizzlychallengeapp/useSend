@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readInboundMessage } from "./inbound-reply";
+import { inboundReplyDocument } from "./inbound-reply-document";
 
 describe("received email replies", () => {
   it("uses the original reply mailbox and MIME message identifier", async () => {
@@ -38,5 +39,45 @@ describe("received email replies", () => {
     expect(message.replyTo).toBeNull();
     expect(message.replySubject).toBe("Re: Arrival");
     expect(message.headers).toBeUndefined();
+  });
+});
+
+describe("rich reply content", () => {
+  function draft(mark: { type: string; attrs?: Record<string, string> }) {
+    return JSON.stringify({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "See the schedule", marks: [mark] }],
+        },
+      ],
+    });
+  }
+
+  it("keeps supported formatting and strips unused attributes", () => {
+    const value = draft({
+      type: "link",
+      attrs: { href: "https://example.test/arrivals", target: "custom" },
+    });
+    expect(inboundReplyDocument.parse(value)).toEqual(
+      JSON.parse(
+        draft({
+          type: "link",
+          attrs: { href: "https://example.test/arrivals" },
+        }),
+      ),
+    );
+    const bold = draft({ type: "bold" });
+    expect(inboundReplyDocument.parse(bold)).toEqual(JSON.parse(bold));
+  });
+
+  it("rejects unsupported marks and unsafe link schemes", () => {
+    for (const value of [
+      draft({ type: "constructor" }),
+      draft({ type: "link", attrs: { href: "javascript:alert(1)" } }),
+    ]) {
+      expect(inboundReplyDocument.safeParse(value).success).toBe(false);
+    }
   });
 });

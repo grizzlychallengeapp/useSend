@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { formatDate } from "date-fns";
 import { Reply, SendHorizonal } from "lucide-react";
 import { Button } from "@usesend/ui/src/button";
+import { Editor, type EditorProps } from "@usesend/email-editor";
 import {
   Sheet,
   SheetContent,
@@ -11,7 +12,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@usesend/ui/src/sheet";
-import { Textarea } from "@usesend/ui/src/textarea";
 import { api } from "~/trpc/react";
 
 export default function ReceivedEmailList() {
@@ -90,7 +90,7 @@ export default function ReceivedEmailList() {
         open={opened !== null}
         onOpenChange={(open) => !open && setOpened(null)}
       >
-        <SheetContent className="overflow-y-auto sm:max-w-xl">
+        <SheetContent className="right-2 content-start w-[calc(100%-1rem)] overflow-y-auto p-4 sm:right-8 sm:max-w-2xl sm:p-6">
           {opened && <ReceivedEmail key={opened} id={opened} />}
         </SheetContent>
       </Sheet>
@@ -98,25 +98,32 @@ export default function ReceivedEmailList() {
   );
 }
 
+type ReplyDraft = { text: string; content: EditorProps["initialContent"] };
+
 function ReceivedEmail({ id }: { id: string }) {
   const message = api.inbound.message.useQuery(id);
   const [composing, setComposing] = useState(false);
-  const [text, setText] = useState("");
-  const [requestId, setRequestId] = useState<string>();
+  const [draft, setDraft] = useState<ReplyDraft>();
+  const requestId = useRef<string | undefined>(undefined);
   const [queued, setQueued] = useState(false);
   const reply = api.inbound.reply.useMutation({
     onSuccess() {
       setComposing(false);
       setQueued(true);
-      setText("");
-      setRequestId(undefined);
+      setDraft(undefined);
+      requestId.current = undefined;
     },
   });
+  const content = draft ? JSON.stringify(draft.content) : "";
+  const tooLong =
+    (draft?.text.length ?? 0) > 20_000 || content.length > 100_000;
 
   return (
     <>
-      <SheetHeader className="text-left">
-        <SheetTitle>{message.data?.subject ?? "Received email"}</SheetTitle>
+      <SheetHeader className="space-y-1 pr-6 text-left">
+        <SheetTitle className="break-words">
+          {message.data?.subject ?? "Received email"}
+        </SheetTitle>
         <SheetDescription>
           {message.data
             ? formatDate(message.data.receivedAt, "MMMM do, yyyy 'at' h:mm a")
@@ -124,22 +131,20 @@ function ReceivedEmail({ id }: { id: string }) {
         </SheetDescription>
       </SheetHeader>
       {message.isPending ? (
-        <p className="mt-6" role="status">
-          Loading message…
-        </p>
+        <p role="status">Loading message…</p>
       ) : message.isError ? (
-        <p className="mt-6" role="alert">
-          Couldn’t load this message.
-        </p>
+        <p role="alert">Couldn’t load this message.</p>
       ) : (
-        <div className="mt-6 space-y-5">
-          <div className="text-sm">
-            <span className="font-medium">From</span>{" "}
-            {message.data.fromName && <span>{message.data.fromName} </span>}
-            <span className="text-muted-foreground">
-              {message.data.from ?? "Unknown sender"}
-            </span>
-          </div>
+        <div className="min-w-0 space-y-4">
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 text-sm">
+            <dt className="font-medium">From</dt>
+            <dd className="break-words">
+              {message.data.fromName && <span>{message.data.fromName} </span>}
+              <span className="text-muted-foreground">
+                {message.data.from ?? "Unknown sender"}
+              </span>
+            </dd>
+          </dl>
           <div className="whitespace-pre-wrap break-words rounded-lg border bg-muted/30 p-4 text-sm leading-relaxed">
             {message.data.text || "No readable message body."}
           </div>
@@ -150,44 +155,47 @@ function ReceivedEmail({ id }: { id: string }) {
           )}
           {composing ? (
             <form
-              className="space-y-4 rounded-lg border p-4"
+              className="space-y-3 rounded-lg border p-3 sm:p-4"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (!text.trim() || reply.isPending) return;
-                const key = requestId ?? crypto.randomUUID();
-                setRequestId(key);
-                reply.mutate({ messageId: id, requestId: key, text });
+                if (!draft?.text.trim() || tooLong || reply.isPending) return;
+                requestId.current ??= crypto.randomUUID();
+                reply.mutate({
+                  messageId: id,
+                  requestId: requestId.current,
+                  text: draft.text,
+                  content,
+                });
               }}
             >
-              <div className="space-y-2 text-sm">
-                <p>
-                  <span className="font-medium">From</span>{" "}
-                  {message.data.schoolAddress}
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 border-b pb-3 text-sm [&_dd]:break-words [&_dt]:font-medium">
+                <dt>From</dt>
+                <dd>{message.data.schoolAddress}</dd>
+                <dt>To</dt>
+                <dd>{message.data.replyTo}</dd>
+                <dt>Subject</dt>
+                <dd>{message.data.replySubject}</dd>
+              </dl>
+              <Editor
+                initialContent={draft?.content}
+                compact={{
+                  label: "Your reply",
+                  placeholder: "Write your reply…",
+                  readOnly: reply.isPending,
+                }}
+                onUpdate={(editor) => {
+                  requestId.current = undefined;
+                  setDraft({
+                    text: editor.getText(),
+                    content: editor.getJSON(),
+                  });
+                }}
+              />
+              {tooLong && (
+                <p className="text-sm text-destructive" role="alert">
+                  Shorten your reply before sending.
                 </p>
-                <p>
-                  <span className="font-medium">To</span> {message.data.replyTo}
-                </p>
-                <p>
-                  <span className="font-medium">Subject</span>{" "}
-                  {message.data.replySubject}
-                </p>
-              </div>
-              <div className="space-y-2">
-                <label htmlFor="inbound-reply" className="text-sm font-medium">
-                  Your reply
-                </label>
-                <Textarea
-                  id="inbound-reply"
-                  value={text}
-                  maxLength={20_000}
-                  rows={5}
-                  disabled={reply.isPending}
-                  onChange={(event) => {
-                    setRequestId(undefined);
-                    setText(event.target.value);
-                  }}
-                />
-              </div>
+              )}
               {reply.isError && (
                 <p className="text-sm text-destructive" role="alert">
                   Couldn’t queue the reply. Try again.
@@ -204,7 +212,7 @@ function ReceivedEmail({ id }: { id: string }) {
                 </Button>
                 <Button
                   type="submit"
-                  disabled={reply.isPending || !text.trim()}
+                  disabled={reply.isPending || tooLong || !draft?.text.trim()}
                 >
                   <SendHorizonal className="mr-2 h-4 w-4" />
                   {reply.isPending ? "Queuing…" : "Send reply"}

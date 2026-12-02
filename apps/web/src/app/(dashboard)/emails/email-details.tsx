@@ -36,7 +36,7 @@ export default function EmailDetails({ emailId }: { emailId: string }) {
           <EmailStatusBadge status={emailQuery.data?.latestStatus ?? "SENT"} />
         </div>
       </div>
-      <div className="flex flex-col mt-8 items-start gap-8">
+      <div className="flex flex-col mt-3 items-start gap-6">
         <div className="p-2 rounded-lg border  flex flex-col gap-2 w-full shadow">
           {/* <div className="flex gap-2">
             <span className="w-[100px] text-muted-foreground text-sm">

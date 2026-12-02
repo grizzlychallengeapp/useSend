@@ -1,7 +1,9 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { EmailRenderer } from "@usesend/email-editor/src/renderer";
 import { createTRPCRouter, teamProcedure } from "~/server/api/trpc";
 import { readInboundMessage } from "~/server/service/inbound-reply";
+import { inboundReplyDocument } from "~/server/service/inbound-reply-document";
 import { readSelfHostedMailSettings } from "~/server/service/self-hosted-mail-bootstrap";
 import { sendEmail } from "~/server/service/email-service";
 import { IdempotencyService } from "~/server/service/idempotency-service";
@@ -89,6 +91,7 @@ export const inboundRouter = createTRPCRouter({
       z.object({
         messageId,
         text: z.string().trim().min(1).max(20_000),
+        content: inboundReplyDocument,
         requestId: z.string().uuid(),
       }),
     )
@@ -111,8 +114,15 @@ export const inboundRouter = createTRPCRouter({
       return IdempotencyService.withIdempotency({
         teamId: mailbox.teamId,
         idemKey: "inbound-reply:" + input.requestId,
-        payload: { ...outgoing, messageId: input.messageId },
-        operation: async () => ({ id: (await sendEmail(outgoing)).id }),
+        payload: {
+          ...outgoing,
+          messageId: input.messageId,
+          content: input.content,
+        },
+        operation: async () => {
+          const html = await new EmailRenderer(input.content).render();
+          return { id: (await sendEmail({ ...outgoing, html })).id };
+        },
         extractEmailIds: ({ id }) => [id],
         formatCachedResponse: ([id]) => ({ id: id! }),
         logContext: "inbound reply",
