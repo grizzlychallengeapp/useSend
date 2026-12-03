@@ -25,15 +25,23 @@ import CancelEmail from "./cancel-email";
 import { useEffect } from "react";
 import { useState } from "react";
 
-export default function EmailDetails({ emailId }: { emailId: string }) {
+export default function EmailDetails({
+  emailId,
+  accepted = false,
+}: {
+  emailId: string;
+  accepted?: boolean;
+}) {
   const emailQuery = api.email.getEmail.useQuery({ id: emailId });
+  const latestStatus = emailQuery.data?.latestStatus;
+  const status = accepted && latestStatus === "QUEUED" ? "SENT" : latestStatus;
 
   return (
     <div className="h-full overflow-auto px-4 no-scrollbar">
       <div className="flex justify-between items-center">
         <div className="flex gap-4 items-center">
           <h1 className="font-bold">{emailQuery.data?.to}</h1>
-          <EmailStatusBadge status={emailQuery.data?.latestStatus ?? "SENT"} />
+          {status && <EmailStatusBadge status={status} />}
         </div>
       </div>
       <div className="flex flex-col mt-3 items-start gap-6">

@@ -78,13 +78,15 @@ export function ConversationMessage({
         <p
           role="status"
           className={
-            "px-3 pb-3 text-xs sm:px-4 " +
-            (mail.status === "failed"
-              ? "text-destructive"
-              : "text-muted-foreground")
+            mail.status === "sent"
+              ? "sr-only"
+              : "px-3 pb-3 text-xs sm:px-4 " +
+                (mail.status === "failed"
+                  ? "text-destructive"
+                  : "text-muted-foreground")
           }
         >
-          Status: {statusLabels[mail.status]}
+          {statusLabels[mail.status]}
         </p>
       )}
       {open && (
@@ -114,7 +116,12 @@ export function ConversationMessage({
               >
                 {showDelivery ? "Hide delivery details" : "Delivery details"}
               </Button>
-              {showDelivery && <EmailDetails emailId={mail.id} />}
+              {showDelivery && (
+                <EmailDetails
+                  emailId={mail.id}
+                  accepted={mail.status === "sent"}
+                />
+              )}
             </>
           )}
         </div>
