@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatDate } from "date-fns";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@usesend/ui/src/button";
@@ -33,6 +33,29 @@ export function ConversationMessage({
   const body = api.schoolMailbox.message.useQuery(mail.id, {
     enabled: incoming && open,
   });
+  const messageBody = useRef<HTMLDivElement>(null);
+  const utils = api.useUtils();
+  const { mutate: markRead, isIdle } = api.schoolMailbox.markRead.useMutation({
+    onSuccess(_, id) {
+      utils.schoolMailbox.message.setData(
+        id,
+        (message) => message && { ...message, unread: false },
+      );
+      void utils.schoolMailbox.list.invalidate();
+    },
+  });
+  const unread = body.data?.unread;
+  useEffect(() => {
+    const element = messageBody.current;
+    if (!incoming || !open || !unread || !isIdle || !element) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      observer.disconnect();
+      markRead(mail.id);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [incoming, open, unread, isIdle, mail.id, markRead]);
   const outgoing = api.email.getEmail.useQuery(
     { id: mail.id },
     { enabled: !incoming && open },
@@ -97,7 +120,10 @@ export function ConversationMessage({
             )}
             To {mail.to.join(", ")}
           </p>
-          <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+          <div
+            ref={messageBody}
+            className="whitespace-pre-wrap break-words text-sm leading-relaxed"
+          >
             {text ||
               (bodyQuery.isPending
                 ? "Loading message…"

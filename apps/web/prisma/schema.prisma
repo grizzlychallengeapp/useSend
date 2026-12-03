@@ -26,6 +26,7 @@ model InboundMail {
   sesMessageId String
   recipient    String
   receivedAt   DateTime @default(now())
+  readAt       DateTime?
   mime         Bytes
   threadKeys   String[] @default([])
   domain       Domain   @relation(fields: [domainId], references: [id], onDelete: Cascade)

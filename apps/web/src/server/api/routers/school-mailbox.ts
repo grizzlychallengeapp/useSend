@@ -3,7 +3,10 @@ import { z } from "zod";
 import { EmailRenderer } from "@usesend/email-editor/src/renderer";
 import type { EmailStatus } from "@prisma/client";
 import { createTRPCRouter, teamProcedure } from "~/server/api/trpc";
-import { readInboundMessage } from "~/server/service/inbound-reply";
+import {
+  inboundPreview,
+  readInboundMessage,
+} from "~/server/service/inbound-reply";
 import { inboundReplyDocument } from "~/server/service/inbound-reply-document";
 import { readSelfHostedMailSettings } from "~/server/service/self-hosted-mail-bootstrap";
 import { sendEmail } from "~/server/service/email-service";
@@ -17,6 +20,7 @@ import {
 
 const messageId = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 const pageSize = 25;
+const previewBytes = 8192;
 const draft = z.object({
   text: z.string().trim().min(1).max(20_000),
   content: inboundReplyDocument,
@@ -24,7 +28,11 @@ const draft = z.object({
 });
 
 type MailRow = { id: string; date: Date };
-type InboxRow = MailRow & { header: Uint8Array };
+type InboxRow = MailRow & {
+  sample: Uint8Array;
+  truncated: boolean;
+  unread: boolean;
+};
 type SentRow = MailRow & { to: string[]; subject: string; status: EmailStatus };
 
 const schoolMailbox = teamProcedure.use(async ({ ctx, next }) => {
@@ -56,11 +64,12 @@ const schoolMailbox = teamProcedure.use(async ({ ctx, next }) => {
 async function readMessage(mailbox: SchoolMailbox, sesMessageId: string) {
   const message = await db.inboundMail.findFirst({
     where: { ...mailbox, sesMessageId },
-    select: { mime: true, receivedAt: true },
+    select: { mime: true, receivedAt: true, readAt: true },
   });
   if (!message) throw new TRPCError({ code: "NOT_FOUND" });
   return {
     receivedAt: message.receivedAt,
+    unread: message.readAt === null,
     ...(await readInboundMessage(message.mime)),
   };
 }
@@ -109,8 +118,9 @@ export const schoolMailboxRouter = createTRPCRouter({
       const offset = (input.page - 1) * pageSize;
       if (input.folder === "inbox") {
         const messages = await db.$queryRaw<InboxRow[]>`
-          SELECT "sesMessageId" AS id, "receivedAt" AS date,
-            substring(mime from 1 for 8192) AS header
+          SELECT "sesMessageId" AS id, "receivedAt" AS date, "readAt" IS NULL AS unread,
+            substring(mime from 1 for ${previewBytes}::int) AS sample,
+            octet_length(mime) > ${previewBytes} AS truncated
           FROM "InboundMail"
           WHERE "teamId" = ${mailbox.teamId} AND "domainId" = ${mailbox.domainId}
             AND recipient = ${mailbox.recipient}
@@ -121,20 +131,29 @@ export const schoolMailboxRouter = createTRPCRouter({
           sender: mailbox.recipient,
           hasNext: messages.length > pageSize,
           messages: await Promise.all(
-            messages.slice(0, pageSize).map(async ({ id, date, header }) => {
-              const { from, fromName, subject } = await readInboundMessage(
-                header,
-                true,
-              );
-              return {
-                id,
-                date,
-                direction: "received" as const,
-                from,
-                fromName,
-                subject,
-              };
-            }),
+            messages
+              .slice(0, pageSize)
+              .map(async ({ id, date, sample, truncated, unread }) => {
+                let message = await readInboundMessage(sample);
+                if (!message.text && truncated) {
+                  const original = await db.inboundMail.findFirst({
+                    where: { ...mailbox, sesMessageId: id },
+                    select: { mime: true },
+                  });
+                  if (original)
+                    message = await readInboundMessage(original.mime);
+                }
+                return {
+                  id,
+                  date,
+                  direction: "received" as const,
+                  from: message.from,
+                  fromName: message.fromName,
+                  subject: message.subject,
+                  preview: inboundPreview(message.text),
+                  unread,
+                };
+              }),
           ),
         };
       }
@@ -169,10 +188,19 @@ export const schoolMailboxRouter = createTRPCRouter({
       return { messages, sender: mailbox.recipient };
     }),
   message: schoolMailbox.input(messageId).query(async ({ ctx, input }) => {
-    const { receivedAt, subject, from, fromName, replyTo, replySubject, text } =
-      await readMessage(ctx.mailbox, input);
+    const {
+      receivedAt,
+      unread,
+      subject,
+      from,
+      fromName,
+      replyTo,
+      replySubject,
+      text,
+    } = await readMessage(ctx.mailbox, input);
     return {
       receivedAt,
+      unread,
       subject,
       from,
       fromName,
@@ -181,6 +209,12 @@ export const schoolMailboxRouter = createTRPCRouter({
       text,
       schoolAddress: ctx.mailbox.recipient,
     };
+  }),
+  markRead: schoolMailbox.input(messageId).mutation(async ({ ctx, input }) => {
+    await db.inboundMail.updateMany({
+      where: { ...ctx.mailbox, sesMessageId: input, readAt: null },
+      data: { readAt: new Date() },
+    });
   }),
   reply: schoolMailbox
     .input(draft.extend({ messageId }))

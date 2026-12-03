@@ -1,0 +1,1 @@
+ALTER TABLE "InboundMail" ADD COLUMN "readAt" TIMESTAMP(3);
