@@ -9,6 +9,11 @@ import { readSelfHostedMailSettings } from "~/server/service/self-hosted-mail-bo
 import { sendEmail } from "~/server/service/email-service";
 import { IdempotencyService } from "~/server/service/idempotency-service";
 import { db } from "~/server/db";
+import {
+  readSchoolMailThread,
+  schoolSentScope,
+  type SchoolMailbox,
+} from "~/server/service/school-mail-thread";
 
 const messageId = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 const pageSize = 25;
@@ -18,7 +23,6 @@ const draft = z.object({
   requestId: z.string().uuid(),
 });
 
-type Mailbox = { teamId: number; recipient: string; domainId: number };
 type MailRow = { id: string; date: Date };
 type InboxRow = MailRow & { header: Uint8Array };
 type SentRow = MailRow & { to: string[]; subject: string; status: EmailStatus };
@@ -49,7 +53,7 @@ const schoolMailbox = teamProcedure.use(async ({ ctx, next }) => {
   });
 });
 
-async function readMessage(mailbox: Mailbox, sesMessageId: string) {
+async function readMessage(mailbox: SchoolMailbox, sesMessageId: string) {
   const message = await db.inboundMail.findFirst({
     where: { ...mailbox, sesMessageId },
     select: { mime: true, receivedAt: true },
@@ -62,9 +66,14 @@ async function readMessage(mailbox: Mailbox, sesMessageId: string) {
 }
 
 function queueSchoolMessage(
-  mailbox: Mailbox,
+  mailbox: SchoolMailbox,
   input: z.output<typeof draft>,
-  envelope: { to: string; subject: string; headers?: Record<string, string> },
+  envelope: {
+    to: string;
+    subject: string;
+    headers?: Record<string, string>;
+    inboundReplyToId?: string;
+  },
   kind: "reply" | "compose",
 ) {
   const outgoing = {
@@ -130,13 +139,10 @@ export const schoolMailboxRouter = createTRPCRouter({
         };
       }
 
-      const addressSuffix = "<" + mailbox.recipient + ">";
       const messages = await db.$queryRaw<SentRow[]>`
         SELECT id, "createdAt" AS date, subject, "to", "latestStatus" AS status
         FROM "Email"
-        WHERE "teamId" = ${mailbox.teamId} AND "domainId" = ${mailbox.domainId}
-          AND (lower("from") = ${mailbox.recipient}
-            OR right(lower("from"), length(${addressSuffix}::text)) = ${addressSuffix})
+        WHERE ${schoolSentScope(mailbox)}
         ORDER BY "createdAt" DESC, id
         LIMIT ${pageSize + 1} OFFSET ${offset}
       `;
@@ -149,9 +155,32 @@ export const schoolMailboxRouter = createTRPCRouter({
         })),
       };
     }),
+  thread: schoolMailbox
+    .input(
+      z.object({ id: messageId, direction: z.enum(["received", "outgoing"]) }),
+    )
+    .query(async ({ ctx: { mailbox }, input }) => {
+      const messages = await readSchoolMailThread(
+        mailbox,
+        input.direction,
+        input.id,
+      );
+      if (!messages) throw new TRPCError({ code: "NOT_FOUND" });
+      return { messages, sender: mailbox.recipient };
+    }),
   message: schoolMailbox.input(messageId).query(async ({ ctx, input }) => {
-    const { headers, ...message } = await readMessage(ctx.mailbox, input);
-    return { ...message, schoolAddress: ctx.mailbox.recipient };
+    const { receivedAt, subject, from, fromName, replyTo, replySubject, text } =
+      await readMessage(ctx.mailbox, input);
+    return {
+      receivedAt,
+      subject,
+      from,
+      fromName,
+      replyTo,
+      replySubject,
+      text,
+      schoolAddress: ctx.mailbox.recipient,
+    };
   }),
   reply: schoolMailbox
     .input(draft.extend({ messageId }))
@@ -169,6 +198,7 @@ export const schoolMailboxRouter = createTRPCRouter({
           to: message.replyTo,
           subject: message.replySubject,
           headers: message.headers,
+          inboundReplyToId: input.messageId,
         },
         "reply",
       );

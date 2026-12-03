@@ -24,9 +24,8 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@usesend/ui/src/tabs";
 import { useUrlState } from "~/hooks/useUrlState";
 import { api } from "~/trpc/react";
-import EmailDetails from "./email-details";
 import { EmailStatusBadge } from "./email-status-badge";
-import { ReceivedEmail } from "./received-email";
+import { SchoolMailThread } from "./school-mail-thread";
 import { SchoolMessageForm } from "./school-message-form";
 
 const panelClass =
@@ -258,15 +257,17 @@ export function SchoolMailList() {
           }}
         >
           {receivedId ? (
-            <ReceivedEmail key={receivedId} id={receivedId} />
+            <SchoolMailThread
+              key={"received:" + receivedId}
+              id={receivedId}
+              direction="received"
+            />
           ) : sentId ? (
-            <>
-              <SheetTitle className="sr-only">Email Details</SheetTitle>
-              <SheetDescription className="sr-only">
-                Detailed view of the selected email.
-              </SheetDescription>
-              <EmailDetails key={sentId} emailId={sentId} />
-            </>
+            <SchoolMailThread
+              key={"outgoing:" + sentId}
+              id={sentId}
+              direction="outgoing"
+            />
           ) : null}
         </SheetContent>
       </Sheet>

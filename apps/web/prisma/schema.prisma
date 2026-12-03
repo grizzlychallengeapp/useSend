@@ -27,10 +27,12 @@ model InboundMail {
   recipient    String
   receivedAt   DateTime @default(now())
   mime         Bytes
-  domain       Domain @relation(fields: [domainId], references: [id], onDelete: Cascade)
+  threadKeys   String[] @default([])
+  domain       Domain   @relation(fields: [domainId], references: [id], onDelete: Cascade)
 
   @@id([domainId, sesMessageId])
   @@index([teamId, domainId, receivedAt])
+  @@index([threadKeys], type: Gin)
 }
 
 model SesSetting {
@@ -288,33 +290,35 @@ enum EmailStatus {
 }
 
 model Email {
-  id           String       @id @default(cuid())
-  sesEmailId   String?      @unique
-  from         String
-  to           String[]
-  replyTo      String[]
-  cc           String[]
-  bcc          String[]
-  subject      String
-  text         String?
-  html         String?
-  latestStatus EmailStatus  @default(QUEUED)
-  teamId       Int
-  domainId     Int?
-  apiId        Int?
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
-  scheduledAt  DateTime?
-  attachments  String?
-  campaignId   String?
-  contactId    String?
-  inReplyToId  String?
-  headers      String?
-  team         Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  emailEvents  EmailEvent[]
+  id               String       @id @default(cuid())
+  sesEmailId       String?      @unique
+  from             String
+  to               String[]
+  replyTo          String[]
+  cc               String[]
+  bcc              String[]
+  subject          String
+  text             String?
+  html             String?
+  latestStatus     EmailStatus  @default(QUEUED)
+  teamId           Int
+  domainId         Int?
+  apiId            Int?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  scheduledAt      DateTime?
+  attachments      String?
+  campaignId       String?
+  contactId        String?
+  inReplyToId      String?
+  inboundReplyToId String?
+  headers          String?
+  team             Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  emailEvents      EmailEvent[]
 
   @@index([campaignId, contactId])
   @@index([createdAt(sort: Desc)])
+  @@index([teamId, domainId, inboundReplyToId])
 }
 
 model CampaignEmail {

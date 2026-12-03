@@ -1,0 +1,162 @@
+import { Prisma, type EmailStatus } from "@prisma/client";
+import { db } from "~/server/db";
+import { readInboundMessage } from "./inbound-reply";
+import { inboundThreadKeys } from "./mail-thread-keys";
+
+export type SchoolMailbox = {
+  teamId: number;
+  recipient: string;
+  domainId: number;
+};
+type Direction = "received" | "outgoing";
+type ThreadRow = {
+  id: string;
+  direction: Direction;
+  date: Date;
+  header: Uint8Array | null;
+  from: string | null;
+  to: string[];
+  subject: string | null;
+  preview: string | null;
+  status: EmailStatus | null;
+  accepted: boolean;
+};
+
+export function schoolSentScope({
+  teamId,
+  domainId,
+  recipient,
+}: SchoolMailbox) {
+  const suffix = `<${recipient}>`;
+  return Prisma.sql`"teamId" = ${teamId} AND "domainId" = ${domainId}
+    AND (lower("from") = ${recipient}
+      OR right(lower("from"), length(${suffix}::text)) = ${suffix})`;
+}
+
+function threadSendStatus(
+  status: EmailStatus | null,
+  accepted: boolean,
+): "sending" | "sent" | "failed" {
+  switch (status) {
+    case "QUEUED":
+    case "SCHEDULED":
+      return accepted ? "sent" : "sending";
+    case "FAILED":
+    case "CANCELLED":
+    case "SUPPRESSED":
+    case "BOUNCED":
+    case "REJECTED":
+    case "RENDERING_FAILURE":
+      return "failed";
+    default:
+      return "sent";
+  }
+}
+
+// Read the header of each legacy receipt once. New receipts are indexed on ingestion.
+async function indexLegacyReceipts(mailbox: SchoolMailbox) {
+  const { teamId, domainId, recipient } = mailbox;
+  for (;;) {
+    const batch = await db.$queryRaw<{ id: string; header: Uint8Array }[]>`
+      SELECT "sesMessageId" AS id, substring(mime from 1 for 65536) AS header
+      FROM "InboundMail"
+      WHERE "teamId" = ${teamId} AND "domainId" = ${domainId} AND recipient = ${recipient}
+        AND "threadKeys" = ARRAY[]::text[]
+      LIMIT 32
+    `;
+    if (batch.length === 0) return;
+    await Promise.all(
+      batch.map(({ id, header }) =>
+        db.inboundMail.updateMany({
+          where: {
+            ...mailbox,
+            sesMessageId: id,
+            threadKeys: { isEmpty: true },
+          },
+          data: { threadKeys: inboundThreadKeys(id, header) },
+        }),
+      ),
+    );
+  }
+}
+
+export async function readSchoolMailThread(
+  mailbox: SchoolMailbox,
+  direction: Direction,
+  id: string,
+) {
+  await indexLegacyReceipts(mailbox);
+  const seed = `${direction === "received" ? "in" : "out"}:${id}`;
+  const inbound = Prisma.sql`"teamId" = ${mailbox.teamId}
+    AND "domainId" = ${mailbox.domainId} AND recipient = ${mailbox.recipient}`;
+  const outbound = schoolSentScope(mailbox);
+
+  // Each key is visited once, including when References contains a cycle.
+  const rows = await db.$queryRaw<ThreadRow[]>`
+    WITH RECURSIVE keys(value) AS (
+      SELECT ${seed}::text
+      UNION
+      SELECT neighbor.value FROM keys
+      CROSS JOIN LATERAL (
+        SELECT unnest("threadKeys") AS value
+        FROM "InboundMail" WHERE ${inbound} AND "threadKeys" @> ARRAY[keys.value]
+        UNION ALL
+        SELECT unnest(ARRAY[
+          'out:' || id, 'ses:' || "sesEmailId",
+          'in:' || "inboundReplyToId", 'out:' || "inReplyToId"
+        ]) AS value
+        FROM "Email" WHERE ${outbound} AND (
+          (keys.value LIKE 'out:%' AND (id = substring(keys.value from 5)
+            OR "inReplyToId" = substring(keys.value from 5)))
+          OR (keys.value LIKE 'ses:%' AND "sesEmailId" = substring(keys.value from 5))
+          OR (keys.value LIKE 'in:%' AND "inboundReplyToId" = substring(keys.value from 4))
+        )
+      ) neighbor
+      WHERE neighbor.value IS NOT NULL
+    )
+    SELECT "sesMessageId" AS id, 'received' AS direction, "receivedAt" AS date,
+      substring(mime from 1 for 8192) AS header, NULL::text AS "from",
+      ARRAY[recipient] AS "to", NULL::text AS subject, NULL::text AS preview,
+      NULL::"EmailStatus" AS status, false AS accepted
+    FROM "InboundMail" WHERE ${inbound} AND "threadKeys" && ARRAY(SELECT value FROM keys)
+    UNION ALL
+    SELECT id, 'outgoing' AS direction, "createdAt" AS date, NULL::bytea AS header,
+      "from", "to", subject, left(text, 160) AS preview,
+      "latestStatus" AS status, "sesEmailId" IS NOT NULL AS accepted
+    FROM "Email" WHERE ${outbound} AND ('out:' || id) IN (SELECT value FROM keys)
+    ORDER BY date, direction, id
+  `;
+  if (!rows.some((row) => row.direction === direction && row.id === id))
+    return null;
+
+  return Promise.all(
+    rows.map(async (row) => {
+      const { id, date, to } = row;
+      if (row.direction === "received" && row.header) {
+        const mail = await readInboundMessage(row.header, true);
+        return {
+          id,
+          date,
+          to,
+          direction: "received" as const,
+          from: mail.from,
+          fromName: mail.fromName,
+          subject: mail.subject,
+          preview: mail.text.slice(0, 160),
+          replyTo: mail.replyTo,
+          replySubject: mail.replySubject,
+        };
+      }
+      return {
+        id,
+        date,
+        to,
+        direction: "outgoing" as const,
+        from: row.from,
+        subject: row.subject ?? "(No subject)",
+        preview: row.preview ?? "",
+        status: threadSendStatus(row.status, row.accepted),
+      };
+    }),
+  );
+}

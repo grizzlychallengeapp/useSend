@@ -100,7 +100,11 @@ async function renderTemplate(
  Send transactional email
  */
 export async function sendEmail(
-  emailContent: EmailContent & { teamId: number; apiKeyId?: number }
+  emailContent: EmailContent & {
+    teamId: number;
+    apiKeyId?: number;
+    inboundReplyToId?: string;
+  }
 ) {
   const {
     to,
@@ -118,6 +122,7 @@ export async function sendEmail(
     scheduledAt,
     apiKeyId,
     inReplyToId,
+    inboundReplyToId,
     headers,
   } = emailContent;
   let subject = subjectFromApiCall;
@@ -199,6 +204,7 @@ export async function sendEmail(
         cc: ccEmails.length > 0 ? ccEmails : undefined,
         bcc: bccEmails.length > 0 ? bccEmails : undefined,
         inReplyToId,
+        inboundReplyToId,
       },
     });
 
@@ -292,6 +298,7 @@ export async function sendEmail(
       latestStatus: scheduledAtDate ? "SCHEDULED" : "QUEUED",
       apiId: apiKeyId,
       inReplyToId,
+      inboundReplyToId,
       headers: headers ? JSON.stringify(headers) : undefined,
     },
   });

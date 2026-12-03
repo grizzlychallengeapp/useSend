@@ -40,6 +40,18 @@ describe("received email replies", () => {
     expect(message.replySubject).toBe("Re: Arrival");
     expect(message.headers).toBeUndefined();
   });
+
+  it("keeps the parent reference when a sender only includes In-Reply-To", async () => {
+    const message = await readInboundMessage(
+      Buffer.from(
+        "From: avery@example.test\r\nMessage-ID: <follow-up@example.test>\r\n" +
+          "In-Reply-To: <parent@example.test>\r\n\r\nHello",
+      ),
+    );
+    expect(message.headers?.References).toBe(
+      "<parent@example.test> <follow-up@example.test>",
+    );
+  });
 });
 
 describe("rich reply content", () => {
