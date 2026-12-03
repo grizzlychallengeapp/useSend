@@ -34,7 +34,7 @@ export async function readInboundMessage(
   const priorReferences =
     typeof parsed.references === "string"
       ? parsed.references.split(/\s+/)
-      : (parsed.references ?? []);
+      : (parsed.references ?? parsed.inReplyTo?.split(/\s+/) ?? []);
   const references = priorReferences.concat(messageId).filter(validMessageId);
   return {
     subject,

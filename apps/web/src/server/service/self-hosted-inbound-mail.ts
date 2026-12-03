@@ -7,6 +7,7 @@ import { z } from "zod";
 import { env } from "~/env";
 import { getAwsCredentialOptions } from "~/server/aws/credentials";
 import { db } from "~/server/db";
+import { inboundThreadKeys } from "./mail-thread-keys";
 import { readSelfHostedMailSettings } from "./self-hosted-mail-bootstrap";
 
 const sizeLimit = 262_500;
@@ -103,6 +104,7 @@ export async function receiveSelfHostedMail(
                 sesMessageId: mail.messageId,
                 recipient: settings.sender,
                 mime: Uint8Array.from(mime),
+                threadKeys: inboundThreadKeys(mail.messageId, mime),
               },
               skipDuplicates: true,
             });
