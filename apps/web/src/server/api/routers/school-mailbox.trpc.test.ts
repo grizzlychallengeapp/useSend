@@ -63,15 +63,18 @@ it("requires a school dashboard session to mark a message read", async () => {
 it("shows the first readable line of an HTML message whose body starts past the sample", async () => {
   const header =
     "From: Avery <avery@example.test>\r\nSubject: Volunteer schedule\r\nContent-Type: text/html\r\n\r\n";
-  mockDb.$queryRaw.mockResolvedValue([
-    {
-      id: "html-1",
-      date: new Date(0),
-      sample: Buffer.from(header),
-      truncated: true,
-      unread: true,
-    },
-  ]);
+  mockDb.$queryRaw
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{ id: "html-1", keys: ["in:html-1"] }])
+    .mockResolvedValueOnce([
+      {
+        id: "html-1",
+        date: new Date(0),
+        sample: Buffer.from(header),
+        truncated: true,
+        unread: true,
+      },
+    ]);
   mockDb.inboundMail.findFirst.mockResolvedValue({
     mime: Buffer.from(
       header + "<p>Meet at the west entrance.</p><p>Bring a badge.</p>",

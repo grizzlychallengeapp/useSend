@@ -22,6 +22,15 @@ type ThreadRow = {
   accepted: boolean;
 };
 
+export function schoolInboundScope({
+  teamId,
+  domainId,
+  recipient,
+}: SchoolMailbox) {
+  return Prisma.sql`"teamId" = ${teamId} AND "domainId" = ${domainId}
+    AND recipient = ${recipient}`;
+}
+
 export function schoolSentScope({
   teamId,
   domainId,
@@ -32,6 +41,11 @@ export function schoolSentScope({
     AND (lower("from") = ${recipient}
       OR right(lower("from"), length(${suffix}::text)) = ${suffix})`;
 }
+
+const outgoingThreadKeys = Prisma.sql`array_remove(ARRAY[
+  'out:' || id, 'ses:' || "sesEmailId",
+  'in:' || "inboundReplyToId", 'out:' || "inReplyToId"
+], NULL)`;
 
 function threadSendStatus(
   status: EmailStatus | null,
@@ -55,13 +69,11 @@ function threadSendStatus(
 
 // Read the header of each legacy receipt once. New receipts are indexed on ingestion.
 async function indexLegacyReceipts(mailbox: SchoolMailbox) {
-  const { teamId, domainId, recipient } = mailbox;
   for (;;) {
     const batch = await db.$queryRaw<{ id: string; header: Uint8Array }[]>`
       SELECT "sesMessageId" AS id, substring(mime from 1 for 65536) AS header
       FROM "InboundMail"
-      WHERE "teamId" = ${teamId} AND "domainId" = ${domainId} AND recipient = ${recipient}
-        AND "threadKeys" = ARRAY[]::text[]
+      WHERE ${schoolInboundScope(mailbox)} AND "threadKeys" = ARRAY[]::text[]
       LIMIT 32
     `;
     if (batch.length === 0) return;
@@ -80,6 +92,69 @@ async function indexLegacyReceipts(mailbox: SchoolMailbox) {
   }
 }
 
+export async function listSchoolInboxIds(
+  mailbox: SchoolMailbox,
+  offset: number,
+  limit: number,
+) {
+  await indexLegacyReceipts(mailbox);
+  const rows = await db.$queryRaw<{ id: string | null; keys: string[] }[]>`
+    WITH receipts AS (
+      SELECT "sesMessageId" AS id, "threadKeys" AS keys, "receivedAt" AS date
+      FROM "InboundMail" WHERE ${schoolInboundScope(mailbox)}
+    )
+    SELECT id, keys, date FROM receipts
+    UNION ALL
+    SELECT NULL AS id, ${outgoingThreadKeys} AS keys, NULL AS date
+    FROM "Email" WHERE ${schoolSentScope(mailbox)}
+      AND (
+        "inboundReplyToId" IS NOT NULL OR "inReplyToId" IS NOT NULL
+        OR "sesEmailId" IN (
+          SELECT substring(key from 5) FROM receipts
+          CROSS JOIN LATERAL unnest(keys) AS key
+          WHERE key LIKE 'ses:%'
+        )
+      )
+    ORDER BY date DESC NULLS LAST, id
+  `;
+
+  // Resolve the connected sets using only message keys. Load MIME for the page
+  // of selected receipts after grouping, since a reply can link to any page.
+  const parents = new Map<string, string>();
+  function root(key: string): string {
+    let parent = parents.get(key);
+    while (parent !== undefined) {
+      const grandparent = parents.get(parent);
+      if (grandparent !== undefined) parents.set(key, grandparent);
+      key = parent;
+      parent = grandparent;
+    }
+    return key;
+  }
+  for (const { keys } of rows) {
+    const first = keys[0];
+    if (first === undefined) continue;
+    const group = root(first);
+    for (const key of keys.slice(1)) {
+      const other = root(key);
+      if (other !== group) parents.set(other, group);
+    }
+  }
+
+  const seen = new Set<string>();
+  const ids: string[] = [];
+  for (const { id } of rows) {
+    if (id === null) continue;
+    const group = root(`in:${id}`);
+    if (seen.has(group)) continue;
+    seen.add(group);
+    if (seen.size <= offset) continue;
+    ids.push(id);
+    if (ids.length === limit) break;
+  }
+  return ids;
+}
+
 export async function readSchoolMailThread(
   mailbox: SchoolMailbox,
   direction: Direction,
@@ -87,8 +162,7 @@ export async function readSchoolMailThread(
 ) {
   await indexLegacyReceipts(mailbox);
   const seed = `${direction === "received" ? "in" : "out"}:${id}`;
-  const inbound = Prisma.sql`"teamId" = ${mailbox.teamId}
-    AND "domainId" = ${mailbox.domainId} AND recipient = ${mailbox.recipient}`;
+  const inbound = schoolInboundScope(mailbox);
   const outbound = schoolSentScope(mailbox);
 
   // Each key is visited once, including when References contains a cycle.
@@ -101,10 +175,7 @@ export async function readSchoolMailThread(
         SELECT unnest("threadKeys") AS value
         FROM "InboundMail" WHERE ${inbound} AND "threadKeys" @> ARRAY[keys.value]
         UNION ALL
-        SELECT unnest(ARRAY[
-          'out:' || id, 'ses:' || "sesEmailId",
-          'in:' || "inboundReplyToId", 'out:' || "inReplyToId"
-        ]) AS value
+        SELECT unnest(${outgoingThreadKeys}) AS value
         FROM "Email" WHERE ${outbound} AND (
           (keys.value LIKE 'out:%' AND (id = substring(keys.value from 5)
             OR "inReplyToId" = substring(keys.value from 5)))
