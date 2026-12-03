@@ -32,6 +32,8 @@ const panelClass =
   "right-2 content-start w-[calc(100%-1rem)] overflow-y-auto p-4 sm:right-8 sm:max-w-2xl sm:p-6";
 const threadPanelClass =
   "right-2 flex h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden p-0 sm:right-8 sm:h-[95dvh] sm:max-w-2xl";
+const inboxColumns =
+  "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 @3xl:grid-cols-[12rem_minmax(0,1fr)_8rem] @3xl:gap-x-4";
 
 const mailFolders = [
   { value: "inbox", label: "Inbox" },
@@ -93,27 +95,41 @@ export function SchoolMailList() {
 
   const mailList = (
     <div className="space-y-4">
-      <div className="overflow-hidden rounded-xl border shadow">
+      <div className="@container overflow-hidden rounded-xl border shadow">
         <Table
           className="table-fixed"
           aria-label={folder === "inbox" ? "Inbox emails" : "Sent emails"}
         >
-          <TableHeader>
+          <TableHeader
+            className={
+              folder === "inbox" ? "hidden @3xl:table-header-group" : undefined
+            }
+          >
             <TableRow className="bg-muted">
-              <TableHead>Message</TableHead>
-              {folder === "sent" && (
-                <TableHead className="w-[6.5rem] sm:w-40">Status</TableHead>
+              {folder === "inbox" ? (
+                <TableHead className="h-9 px-4">
+                  <span className={inboxColumns}>
+                    <span>People</span>
+                    <span>Message</span>
+                    <span className="text-right">Received</span>
+                  </span>
+                </TableHead>
+              ) : (
+                <>
+                  <TableHead>Message</TableHead>
+                  <TableHead className="w-[6.5rem] sm:w-40">Status</TableHead>
+                  <TableHead className="w-20 text-right sm:w-40">
+                    Date
+                  </TableHead>
+                </>
               )}
-              <TableHead className="w-20 text-right sm:w-40">
-                {folder === "inbox" ? "Received" : "Date"}
-              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {mail.isPending || mail.isError || !mail.data.messages.length ? (
               <TableRow>
                 <TableCell
-                  colSpan={folder === "inbox" ? 2 : 3}
+                  colSpan={folder === "inbox" ? 1 : 3}
                   className="p-8 text-center"
                 >
                   {mail.isPending ? (
@@ -139,11 +155,21 @@ export function SchoolMailList() {
               </TableRow>
             ) : (
               mail.data.messages.map((message) => {
-                const unread =
-                  message.direction === "received" && message.unread;
+                const received = message.direction === "received";
+                const unread = received && message.unread;
+                const participants = received
+                  ? message.participants.join(", ")
+                  : "";
+                const compactParticipants =
+                  received && message.participants.length > 1
+                    ? message.participants
+                        .map((name) => name.split(/[\s@]+/, 1)[0])
+                        .join(", ")
+                    : participants;
                 return (
                   <TableRow
                     key={message.direction + ":" + message.id}
+                    title={received ? participants : undefined}
                     className={
                       unread
                         ? "relative bg-white hover:bg-white/80 dark:bg-muted/40 dark:hover:bg-muted/60"
@@ -153,7 +179,7 @@ export function SchoolMailList() {
                     <TableCell className="p-0">
                       <button
                         type="button"
-                        className="block w-full cursor-pointer px-4 py-3 text-left after:absolute after:inset-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
+                        className={`block w-full cursor-pointer text-left after:absolute after:inset-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 ${received ? "px-3 py-2.5 @3xl:px-4" : "px-4 py-3"}`}
                         onClick={(event) => {
                           opener.current = event.currentTarget;
                           if (message.direction === "received")
@@ -161,49 +187,80 @@ export function SchoolMailList() {
                           else setSentId(message.id);
                         }}
                       >
-                        <span className="block">
-                          {unread && <span className="sr-only">Unread </span>}
-                          <span
-                            className={
-                              unread
-                                ? "block truncate font-semibold"
-                                : "block truncate font-medium"
-                            }
-                          >
-                            {message.subject}
-                          </span>
-                          {message.direction === "received" &&
-                            message.preview && (
-                              <span className="mt-1 block truncate text-sm text-muted-foreground">
-                                {message.preview}
+                        {received ? (
+                          <span className={`${inboxColumns} gap-y-0.5`}>
+                            <span className="col-start-1 row-start-1 flex min-w-0 items-baseline gap-2">
+                              <span
+                                className={
+                                  unread ? "truncate font-semibold" : "truncate"
+                                }
+                              >
+                                <span className="sr-only">{participants}</span>
+                                <span aria-hidden="true">
+                                  {compactParticipants}
+                                </span>
                               </span>
-                            )}
-                          <span className="mt-1 block truncate text-xs text-muted-foreground">
-                            {message.direction === "received"
-                              ? "From " +
-                                (message.fromName ||
-                                  message.from ||
-                                  "Unknown sender")
-                              : "To " + message.to.join(", ")}
+                              {message.messageCount > 1 && (
+                                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                                  {message.messageCount}
+                                  <span className="sr-only"> messages</span>
+                                </span>
+                              )}
+                            </span>
+                            <span className="col-span-2 col-start-1 row-start-2 truncate @3xl:col-span-1 @3xl:col-start-2 @3xl:row-start-1">
+                              {unread && (
+                                <span className="sr-only">Unread </span>
+                              )}
+                              <span
+                                className={`block truncate @3xl:inline ${unread ? "font-semibold" : ""}`}
+                              >
+                                {message.subject}
+                              </span>
+                              {message.preview && (
+                                <span className="block truncate text-muted-foreground @3xl:inline">
+                                  <span className="hidden @3xl:inline">
+                                    {" — "}
+                                  </span>
+                                  {message.preview}
+                                </span>
+                              )}
+                            </span>
+                            <time
+                              dateTime={message.date.toISOString()}
+                              className="col-start-2 row-start-1 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground @3xl:col-start-3"
+                            >
+                              {formatDate(message.date, "MMM d, h:mm a")}
+                            </time>
                           </span>
-                        </span>
+                        ) : (
+                          <span className="block">
+                            <span className="block truncate font-medium">
+                              {message.subject}
+                            </span>
+                            <span className="mt-1 block truncate text-xs text-muted-foreground">
+                              To {message.to.join(", ")}
+                            </span>
+                          </span>
+                        )}
                       </button>
                     </TableCell>
-                    {message.direction === "outgoing" && (
-                      <TableCell className="px-2 sm:px-4">
-                        <div className="whitespace-nowrap [&>div]:w-fit [&>div]:px-1.5">
-                          <EmailStatusBadge status={message.status} />
-                        </div>
-                      </TableCell>
+                    {!received && (
+                      <>
+                        <TableCell className="px-2 sm:px-4">
+                          <div className="whitespace-nowrap [&>div]:w-fit [&>div]:px-1.5">
+                            <EmailStatusBadge status={message.status} />
+                          </div>
+                        </TableCell>
+                        <TableCell className="px-2 text-right text-xs text-muted-foreground sm:px-4">
+                          <time dateTime={message.date.toISOString()}>
+                            {formatDate(message.date, "MMM d")}
+                            <span className="hidden whitespace-nowrap sm:inline">
+                              , {formatDate(message.date, "h:mm a")}
+                            </span>
+                          </time>
+                        </TableCell>
+                      </>
                     )}
-                    <TableCell className="px-2 text-right text-xs text-muted-foreground sm:px-4">
-                      <time dateTime={message.date.toISOString()}>
-                        {formatDate(message.date, "MMM d")}
-                        <span className="hidden whitespace-nowrap sm:inline">
-                          , {formatDate(message.date, "h:mm a")}
-                        </span>
-                      </time>
-                    </TableCell>
                   </TableRow>
                 );
               })
@@ -231,7 +288,7 @@ export function SchoolMailList() {
   );
 
   return (
-    <div className="space-y-6">
+    <div data-full-width className="space-y-6">
       <div className="flex items-center justify-between gap-4">
         <H1>Emails</H1>
         <Sheet

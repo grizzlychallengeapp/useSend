@@ -13,7 +13,9 @@ import { sendEmail } from "~/server/service/email-service";
 import { IdempotencyService } from "~/server/service/idempotency-service";
 import { db } from "~/server/db";
 import {
+  listSchoolInboxConversations,
   readSchoolMailThread,
+  schoolInboundScope,
   schoolSentScope,
   type SchoolMailbox,
 } from "~/server/service/school-mail-thread";
@@ -117,44 +119,77 @@ export const schoolMailboxRouter = createTRPCRouter({
     .query(async ({ ctx: { mailbox }, input }) => {
       const offset = (input.page - 1) * pageSize;
       if (input.folder === "inbox") {
-        const messages = await db.$queryRaw<InboxRow[]>`
+        const conversations = await listSchoolInboxConversations(
+          mailbox,
+          offset,
+          pageSize + 1,
+        );
+        const page = conversations.slice(0, pageSize);
+        const latestIds = new Set(page.map(({ id }) => id));
+        const receipts =
+          page.length === 0
+            ? []
+            : await db.$queryRaw<InboxRow[]>`
           SELECT "sesMessageId" AS id, "receivedAt" AS date, "readAt" IS NULL AS unread,
             substring(mime from 1 for ${previewBytes}::int) AS sample,
             octet_length(mime) > ${previewBytes} AS truncated
           FROM "InboundMail"
-          WHERE "teamId" = ${mailbox.teamId} AND "domainId" = ${mailbox.domainId}
-            AND recipient = ${mailbox.recipient}
-          ORDER BY "receivedAt" DESC, "sesMessageId"
-          LIMIT ${pageSize + 1} OFFSET ${offset}
+          WHERE ${schoolInboundScope(mailbox)}
+            AND "sesMessageId" = ANY(${page.flatMap(({ receivedIds }) => receivedIds)}::text[])
         `;
-        return {
-          sender: mailbox.recipient,
-          hasNext: messages.length > pageSize,
-          messages: await Promise.all(
-            messages
-              .slice(0, pageSize)
-              .map(async ({ id, date, sample, truncated, unread }) => {
-                let message = await readInboundMessage(sample);
-                if (!message.text && truncated) {
-                  const original = await db.inboundMail.findFirst({
-                    where: { ...mailbox, sesMessageId: id },
-                    select: { mime: true },
-                  });
-                  if (original)
-                    message = await readInboundMessage(original.mime);
-                }
-                return {
+        const receiptsById = new Map(
+          await Promise.all(
+            receipts.map(async ({ id, date, sample, truncated, unread }) => {
+              const latest = latestIds.has(id);
+              let message = await readInboundMessage(sample, !latest);
+              if (latest && !message.text && truncated) {
+                const original = await db.inboundMail.findFirst({
+                  where: { ...mailbox, sesMessageId: id },
+                  select: { mime: true },
+                });
+                if (original) message = await readInboundMessage(original.mime);
+              }
+              return [
+                id,
+                {
                   id,
                   date,
-                  direction: "received" as const,
                   from: message.from,
                   fromName: message.fromName,
                   subject: message.subject,
-                  preview: inboundPreview(message.text),
+                  preview: latest ? inboundPreview(message.text) : "",
                   unread,
-                };
-              }),
+                },
+              ] as const;
+            }),
           ),
+        );
+        return {
+          sender: mailbox.recipient,
+          hasNext: conversations.length > pageSize,
+          messages: page.flatMap(({ id, receivedIds, sentCount }) => {
+            const latest = receiptsById.get(id);
+            if (!latest) return [];
+            const participants = new Map<string, string>();
+            for (const receiptId of receivedIds) {
+              const receipt = receiptsById.get(receiptId);
+              if (!receipt) continue;
+              const name = receipt.fromName || receipt.from || "Unknown sender";
+              const key = (receipt.from ?? name).toLowerCase();
+              if (!participants.has(key)) participants.set(key, name);
+            }
+            return [
+              {
+                ...latest,
+                direction: "received" as const,
+                participants: [
+                  ...participants.values(),
+                  ...(sentCount > 0 ? ["School"] : []),
+                ],
+                messageCount: receivedIds.length + sentCount,
+              },
+            ];
+          }),
         };
       }
 
