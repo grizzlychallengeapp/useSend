@@ -38,11 +38,14 @@ export function SchoolMailThread({
   const [replyTarget, setReplyTarget] =
     useState<Extract<ThreadMessage, { direction: "received" }>>();
   const replyButton = useRef<HTMLButtonElement>(null);
+  const messagesPane = useRef<HTMLDivElement>(null);
+  const selectedCard = useRef<HTMLLIElement>(null);
   const messages = thread.data?.messages ?? [];
   const newest = messages.at(-1);
   const selected = messages.find(
     (mail) => mail.id === id && mail.direction === direction,
   );
+  const selectedId = selected?.id;
   const latestReceived = messages
     .slice()
     .reverse()
@@ -82,12 +85,20 @@ export function SchoolMailThread({
   });
 
   useEffect(() => {
-    if (reply.isSuccess && !replyTarget) replyButton.current?.focus();
+    if (selectedId) selectedCard.current?.scrollIntoView({ block: "nearest" });
+  }, [selectedId]);
+
+  useEffect(() => {
+    const pane = messagesPane.current;
+    if (pane && (replyTarget || reply.isSuccess))
+      pane.scrollTop = pane.scrollHeight;
+    if (reply.isSuccess && !replyTarget)
+      replyButton.current?.focus({ preventScroll: true });
   }, [reply.isSuccess, replyTarget]);
 
   return (
     <>
-      <SheetHeader className="space-y-1 pr-6 text-left">
+      <SheetHeader className="shrink-0 space-y-1 border-b py-4 pl-4 pr-12 text-left sm:py-5 sm:pl-6">
         <SheetTitle className="break-words">
           {selected?.subject ?? "Email conversation"}
         </SheetTitle>
@@ -97,69 +108,86 @@ export function SchoolMailThread({
       </SheetHeader>
       {!thread.data ? (
         thread.isError ? (
-          <p role="alert" className="text-sm">
+          <p role="alert" className="p-4 text-sm">
             Couldn’t load this conversation.
           </p>
         ) : (
-          <p role="status" className="text-sm">
+          <p role="status" className="p-4 text-sm">
             Loading conversation…
           </p>
         )
       ) : (
-        <div className="min-w-0 space-y-4">
-          {thread.isRefetchError && (
-            <p role="status" className="text-sm text-muted-foreground">
-              Couldn’t refresh the conversation. Retrying…
-            </p>
-          )}
-          <ol className="space-y-2" aria-label="Conversation messages">
-            {messages.map((mail) => (
-              <li key={mail.direction + ":" + mail.id}>
-                <ConversationMessage
-                  mail={mail}
-                  defaultOpen={mail === newest}
-                  draftText={
-                    mail.direction === "outgoing" && mail.id === reply.data?.id
-                      ? reply.variables?.text
-                      : undefined
+        <>
+          <div
+            ref={messagesPane}
+            role="region"
+            aria-label="Email messages"
+            tabIndex={0}
+            className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring sm:px-6"
+          >
+            {thread.isRefetchError && (
+              <p role="status" className="text-sm text-muted-foreground">
+                Couldn’t refresh the conversation. Retrying…
+              </p>
+            )}
+            <ol className="space-y-2" aria-label="Conversation messages">
+              {messages.map((mail) => (
+                <li
+                  key={mail.direction + ":" + mail.id}
+                  ref={mail === selected ? selectedCard : undefined}
+                >
+                  <ConversationMessage
+                    mail={mail}
+                    defaultOpen={
+                      mail === newest ||
+                      (mail === selected && direction === "received")
+                    }
+                    draftText={
+                      mail.direction === "outgoing" &&
+                      mail.id === reply.data?.id
+                        ? reply.variables?.text
+                        : undefined
+                    }
+                  />
+                </li>
+              ))}
+            </ol>
+          </div>
+          {(replyTarget?.replyTo || latestReceived?.replyTo) && (
+            <div className="max-h-[78%] shrink-0 overflow-y-auto overscroll-contain border-t bg-popover px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-6">
+              {replyTarget?.replyTo ? (
+                <SchoolMessageForm
+                  from={thread.data.sender}
+                  reply={{
+                    to: replyTarget.replyTo,
+                    subject: replyTarget.replySubject,
+                  }}
+                  sending={reply.isPending}
+                  failed={reply.isError}
+                  onCancel={() => setReplyTarget(undefined)}
+                  onSend={({ requestId, text, content }) =>
+                    reply.mutate({
+                      messageId: replyTarget.id,
+                      requestId,
+                      text,
+                      content,
+                    })
                   }
                 />
-              </li>
-            ))}
-          </ol>
-          {replyTarget?.replyTo ? (
-            <div className="rounded-lg border p-3 sm:p-4">
-              <SchoolMessageForm
-                from={thread.data.sender}
-                reply={{
-                  to: replyTarget.replyTo,
-                  subject: replyTarget.replySubject,
-                }}
-                sending={reply.isPending}
-                failed={reply.isError}
-                onCancel={() => setReplyTarget(undefined)}
-                onSend={({ requestId, text, content }) =>
-                  reply.mutate({
-                    messageId: replyTarget.id,
-                    requestId,
-                    text,
-                    content,
-                  })
-                }
-              />
+              ) : (
+                <Button
+                  ref={replyButton}
+                  onClick={() => {
+                    reply.reset();
+                    setReplyTarget(latestReceived);
+                  }}
+                >
+                  <Reply className="mr-2 size-4" aria-hidden="true" /> Reply
+                </Button>
+              )}
             </div>
-          ) : latestReceived?.replyTo ? (
-            <Button
-              ref={replyButton}
-              onClick={() => {
-                reply.reset();
-                setReplyTarget(latestReceived);
-              }}
-            >
-              <Reply className="mr-2 size-4" aria-hidden="true" /> Reply
-            </Button>
-          ) : null}
-        </div>
+          )}
+        </>
       )}
     </>
   );

@@ -76,7 +76,12 @@ export type EditorProps = {
   variables?: Array<string>;
   uploadImage?: UploadFn;
   variableSuggestionsHelperText?: string;
-  compact?: { label: string; placeholder: string; readOnly?: boolean };
+  compact?: {
+    label: string;
+    placeholder: string;
+    readOnly?: boolean;
+    scrollable?: boolean;
+  };
 };
 
 const compactFormatting = [
@@ -124,7 +129,11 @@ export const Editor: React.FC<EditorProps> = ({
       attributes: {
         class: cn(
           "unsend-prose w-full",
-          compact && "min-h-32 break-words p-3 leading-relaxed",
+          compact && "break-words p-3 leading-relaxed",
+          compact &&
+            (compact.scrollable
+              ? "min-h-[clamp(3rem,calc(var(--compact-editor-viewport-height,100dvh)*0.12),8rem)] max-h-[clamp(3rem,calc(var(--compact-editor-viewport-height,100dvh)*0.22),11rem)] overflow-y-auto overscroll-contain"
+              : "min-h-32"),
         ),
         ...(compact && {
           role: "textbox",

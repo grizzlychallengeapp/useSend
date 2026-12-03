@@ -18,6 +18,10 @@ function validMessageId(value: string) {
   );
 }
 
+export function inboundPreview(text: string) {
+  return (text.trim().split(/\r\n?|\n/, 1)[0] ?? "").trim().slice(0, 160);
+}
+
 export async function readInboundMessage(
   mime: Uint8Array,
   headersOnly = false,

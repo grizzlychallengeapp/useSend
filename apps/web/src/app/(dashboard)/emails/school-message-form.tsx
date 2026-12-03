@@ -114,6 +114,7 @@ export function SchoolMessageForm({
           label: reply ? "Your reply" : "Message",
           placeholder: reply ? "Write your reply…" : "Write your message…",
           readOnly: sending,
+          scrollable: Boolean(reply),
         }}
         onUpdate={(editor) => {
           requestId.current = undefined;

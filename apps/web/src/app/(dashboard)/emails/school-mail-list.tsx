@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatDate } from "date-fns";
 import { SquarePen } from "lucide-react";
 import { H1 } from "@usesend/ui";
@@ -30,6 +30,8 @@ import { SchoolMessageForm } from "./school-message-form";
 
 const panelClass =
   "right-2 content-start w-[calc(100%-1rem)] overflow-y-auto p-4 sm:right-8 sm:max-w-2xl sm:p-6";
+const threadPanelClass =
+  "right-2 flex h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden p-0 sm:right-8 sm:h-[95dvh] sm:max-w-2xl";
 
 const mailFolders = [
   { value: "inbox", label: "Inbox" },
@@ -47,6 +49,8 @@ export function SchoolMailList() {
   );
   const [composing, setComposing] = useState(false);
   const opener = useRef<HTMLButtonElement | null>(null);
+  const [threadPanel, setThreadPanel] = useState<HTMLDivElement | null>(null);
+  const threadOpen = Boolean(sentId || receivedId);
   const mail = api.schoolMailbox.list.useQuery({ folder, page });
   const compose = api.schoolMailbox.compose.useMutation({
     onSuccess() {
@@ -55,6 +59,37 @@ export function SchoolMailList() {
       void utils.schoolMailbox.list.invalidate();
     },
   });
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport || !threadPanel) return;
+    const panel = threadPanel;
+
+    const syncViewport = () => {
+      // Mobile keyboards can resize the visible viewport without resizing dvh.
+      const resized =
+        Math.abs(viewport.scale - 1) < 0.01 &&
+        window.innerHeight - viewport.height > 16;
+      panel.style.height = resized
+        ? `${Math.max(0, viewport.height - 16)}px`
+        : "";
+      panel.style.top = resized ? `${viewport.offsetTop + 8}px` : "";
+      panel.style.marginTop = resized ? "0" : "";
+      panel.style.bottom = resized ? "auto" : "";
+      panel.style.setProperty(
+        "--compact-editor-viewport-height",
+        resized ? `${viewport.height}px` : "100dvh",
+      );
+    };
+
+    syncViewport();
+    viewport.addEventListener("resize", syncViewport);
+    viewport.addEventListener("scroll", syncViewport);
+    return () => {
+      viewport.removeEventListener("resize", syncViewport);
+      viewport.removeEventListener("scroll", syncViewport);
+    };
+  }, [threadPanel]);
 
   const mailList = (
     <div className="space-y-4">
@@ -103,52 +138,75 @@ export function SchoolMailList() {
                 </TableCell>
               </TableRow>
             ) : (
-              mail.data.messages.map((message) => (
-                <TableRow
-                  key={message.direction + ":" + message.id}
-                  className="hover:bg-muted/40"
-                >
-                  <TableCell className="p-0">
-                    <button
-                      type="button"
-                      className="block w-full px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
-                      onClick={(event) => {
-                        opener.current = event.currentTarget;
-                        if (message.direction === "received")
-                          setReceivedId(message.id);
-                        else setSentId(message.id);
-                      }}
-                    >
-                      <span className="block truncate font-medium">
-                        {message.subject}
-                      </span>
-                      <span className="mt-1 block truncate text-xs text-muted-foreground">
-                        {message.direction === "received"
-                          ? "From " +
-                            (message.fromName ||
-                              message.from ||
-                              "Unknown sender")
-                          : "To " + message.to.join(", ")}
-                      </span>
-                    </button>
-                  </TableCell>
-                  {message.direction === "outgoing" && (
-                    <TableCell className="px-2 sm:px-4">
-                      <div className="whitespace-nowrap [&>div]:w-fit [&>div]:px-1.5">
-                        <EmailStatusBadge status={message.status} />
-                      </div>
+              mail.data.messages.map((message) => {
+                const unread =
+                  message.direction === "received" && message.unread;
+                return (
+                  <TableRow
+                    key={message.direction + ":" + message.id}
+                    className={
+                      unread
+                        ? "relative bg-white hover:bg-white/80 dark:bg-muted/40 dark:hover:bg-muted/60"
+                        : "relative hover:bg-muted/40"
+                    }
+                  >
+                    <TableCell className="p-0">
+                      <button
+                        type="button"
+                        className="block w-full cursor-pointer px-4 py-3 text-left after:absolute after:inset-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
+                        onClick={(event) => {
+                          opener.current = event.currentTarget;
+                          if (message.direction === "received")
+                            setReceivedId(message.id);
+                          else setSentId(message.id);
+                        }}
+                      >
+                        <span className="block">
+                          {unread && <span className="sr-only">Unread </span>}
+                          <span
+                            className={
+                              unread
+                                ? "block truncate font-semibold"
+                                : "block truncate font-medium"
+                            }
+                          >
+                            {message.subject}
+                          </span>
+                          {message.direction === "received" &&
+                            message.preview && (
+                              <span className="mt-1 block truncate text-sm text-muted-foreground">
+                                {message.preview}
+                              </span>
+                            )}
+                          <span className="mt-1 block truncate text-xs text-muted-foreground">
+                            {message.direction === "received"
+                              ? "From " +
+                                (message.fromName ||
+                                  message.from ||
+                                  "Unknown sender")
+                              : "To " + message.to.join(", ")}
+                          </span>
+                        </span>
+                      </button>
                     </TableCell>
-                  )}
-                  <TableCell className="px-2 text-right text-xs text-muted-foreground sm:px-4">
-                    <time dateTime={message.date.toISOString()}>
-                      {formatDate(message.date, "MMM d")}
-                      <span className="hidden whitespace-nowrap sm:inline">
-                        , {formatDate(message.date, "h:mm a")}
-                      </span>
-                    </time>
-                  </TableCell>
-                </TableRow>
-              ))
+                    {message.direction === "outgoing" && (
+                      <TableCell className="px-2 sm:px-4">
+                        <div className="whitespace-nowrap [&>div]:w-fit [&>div]:px-1.5">
+                          <EmailStatusBadge status={message.status} />
+                        </div>
+                      </TableCell>
+                    )}
+                    <TableCell className="px-2 text-right text-xs text-muted-foreground sm:px-4">
+                      <time dateTime={message.date.toISOString()}>
+                        {formatDate(message.date, "MMM d")}
+                        <span className="hidden whitespace-nowrap sm:inline">
+                          , {formatDate(message.date, "h:mm a")}
+                        </span>
+                      </time>
+                    </TableCell>
+                  </TableRow>
+                );
+              })
             )}
           </TableBody>
         </Table>
@@ -239,7 +297,7 @@ export function SchoolMailList() {
       </Tabs>
 
       <Sheet
-        open={Boolean(sentId || receivedId)}
+        open={threadOpen}
         onOpenChange={(open) => {
           if (!open) {
             setSentId(null);
@@ -248,7 +306,8 @@ export function SchoolMailList() {
         }}
       >
         <SheetContent
-          className={panelClass}
+          ref={setThreadPanel}
+          className={threadPanelClass}
           onCloseAutoFocus={(event) => {
             if (opener.current) {
               event.preventDefault();
