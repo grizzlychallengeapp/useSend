@@ -288,7 +288,7 @@ export function SchoolMailList() {
   );
 
   return (
-    <div className="space-y-6">
+    <div data-full-width className="space-y-6">
       <div className="flex items-center justify-between gap-4">
         <H1>Emails</H1>
         <Sheet
