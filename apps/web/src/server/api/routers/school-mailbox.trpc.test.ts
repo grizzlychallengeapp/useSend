@@ -89,6 +89,8 @@ it("shows the first readable line of an HTML message whose body starts past the 
     subject: "Volunteer schedule",
     preview: "Meet at the west entrance.",
     unread: true,
+    participants: ["Avery"],
+    messageCount: 1,
   });
   expect(mockDb.inboundMail.findFirst).toHaveBeenCalledWith({
     where: {

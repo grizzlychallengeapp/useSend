@@ -92,7 +92,7 @@ async function indexLegacyReceipts(mailbox: SchoolMailbox) {
   }
 }
 
-export async function listSchoolInboxIds(
+export async function listSchoolInboxConversations(
   mailbox: SchoolMailbox,
   offset: number,
   limit: number,
@@ -109,6 +109,10 @@ export async function listSchoolInboxIds(
     FROM "Email" WHERE ${schoolSentScope(mailbox)}
       AND (
         "inboundReplyToId" IS NOT NULL OR "inReplyToId" IS NOT NULL
+        OR id IN (
+          SELECT "inReplyToId" FROM "Email" WHERE ${schoolSentScope(mailbox)}
+            AND "inReplyToId" IS NOT NULL
+        )
         OR "sesEmailId" IN (
           SELECT substring(key from 5) FROM receipts
           CROSS JOIN LATERAL unnest(keys) AS key
@@ -142,17 +146,25 @@ export async function listSchoolInboxIds(
   }
 
   const seen = new Set<string>();
-  const ids: string[] = [];
-  for (const { id } of rows) {
-    if (id === null) continue;
-    const group = root(`in:${id}`);
-    if (seen.has(group)) continue;
+  const conversations = new Map<
+    string,
+    { id: string; receivedIds: string[]; sentCount: number }
+  >();
+  for (const { id, keys } of rows) {
+    const group = root(keys[0] ?? `in:${id}`);
+    const conversation = conversations.get(group);
+    if (conversation) {
+      if (id === null) conversation.sentCount++;
+      else conversation.receivedIds.push(id);
+      continue;
+    }
+    if (id === null || seen.has(group) || conversations.size === limit)
+      continue;
     seen.add(group);
     if (seen.size <= offset) continue;
-    ids.push(id);
-    if (ids.length === limit) break;
+    conversations.set(group, { id, receivedIds: [id], sentCount: 0 });
   }
-  return ids;
+  return [...conversations.values()];
 }
 
 export async function readSchoolMailThread(
